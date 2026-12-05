@@ -106,12 +106,13 @@ async function handleUpdate(update, env) {
     }
   }
 
-  // Групп: зөвхөн ботыг tag хийсэн эсвэл ботын мессежид reply хийсэн үед хариулна
+  // Групп: ботыг tag хийсэн, ботын мессежид reply хийсэн, эсвэл "?"-ээр эхэлсэн үед хариулна
   const mentioned = isMentioned(msg, me);
   const repliedToBot = msg.reply_to_message?.from?.id === me.id;
-  if (!mentioned && !repliedToBot) return;
+  const triggered = /^[?？]+\s*\S/.test(text);
+  if (!mentioned && !repliedToBot && !triggered) return;
 
-  const question = stripMention(text, me.username);
+  const question = stripMention(text, me.username).replace(/^[?？]+\s*/, "");
   if (question.startsWith("/")) return handleCommand(msg, question, env, false, me);
   if (!question) return send(env, msg, "Сайн байна уу! Асуултаа намайг tag хийгээд бичээрэй 🙂");
   return answer(msg, question, env);
@@ -125,7 +126,8 @@ async function handleCommand(msg, text, env, isAdmin, me) {
   if (cmd === "/start" || cmd === "/help") {
     const base =
       `Сайн байна уу! Би асуултад хариулдаг бот.\n\n` +
-      `Группт намайг @${me.username} гэж tag хийгээд асуултаа бичээрэй.\n\n` +
+      `Группт асуултынхаа өмнө "?" тавиад бичээрэй. Жишээ нь:\n? ногдол ашиг хэзээ өгөх вэ\n\n` +
+      `Эсвэл намайг @${me.username} гэж tag хийж болно.\n\n` +
       `Таны Telegram ID: ${msg.from.id}`;
     const admin =
       "\n\n👑 Админ командууд (энэ хувийн чатад):\n" +
