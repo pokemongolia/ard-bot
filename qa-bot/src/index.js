@@ -7,7 +7,7 @@
  *
  * Cloudflare дээр тохируулах Secrets / Variables:
  *   BOT_TOKEN        – Telegram ботын токен (BotFather)
- *   WEBHOOK_SECRET   – дурын урт нууц үг (жишээ нь 32 тэмдэгт)
+ *   WEBHOOK_SECRET   – (заавал биш) байхгүй бол BOT_TOKEN-оос автоматаар үүсгэнэ
  *   GEMINI_API_KEY   – aistudio.google.com-оос авсан түлхүүр
  *   GITHUB_TOKEN     – мэдээллийн сангийн репод Contents: Read and write эрхтэй токен
  *   ADMIN_IDS        – мэдээлэл нэмэх эрхтэй Telegram ID-ууд, таслалаар тусгаарлана
@@ -38,7 +38,8 @@ export default {
     if (url.pathname === "/setup") return setup(url, env);
     if (request.method !== "POST") return new Response("Ard QA bot ажиллаж байна ✅");
 
-    if (!secretOf(env) || request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== secretOf(env)) {
+    const secret = await secretOf(env);
+    if (!secret || request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== secret) {
       return new Response("forbidden", { status: 403 });
     }
     const update = await request.json().catch(() => null);
@@ -50,31 +51,36 @@ export default {
 };
 
 // ---------------- Webhook тохируулах ----------------
+// /setup нь ботын webhook-ийг зөвхөн энэ worker руу заадаг тул нууц key шаардахгүй.
 async function setup(url, env) {
-  const secret = secretOf(env);
   const plain = { headers: { "content-type": "text/plain; charset=utf-8" } };
-  if (!secret) {
-    return new Response("❌ WEBHOOK_SECRET тохируулаагүй байна. Cloudflare → Settings → Variables and Secrets-д нэмээд Deploy дарна уу.", { status: 500, ...plain });
+  const names = ["BOT_TOKEN", "GEMINI_API_KEY", "GITHUB_TOKEN", "ADMIN_IDS"];
+  const status = names.map((k) => `${String(env[k] || "").trim() ? "✅" : "❌"} ${k}`);
+  const lines = ["Тохиргооны байдал:", ...status, ""];
+
+  if (!String(env.BOT_TOKEN || "").trim()) {
+    lines.push(
+      "❌ BOT_TOKEN олдсонгүй тул Telegram-тай холбож чадсангүй.",
+      "Түлхүүрүүдээ Cloudflare → энэ worker → Settings → Variables and Secrets хэсэгт нэмээд Deploy дарна уу.",
+      "(Settings → Build → Build variables хэсэгт нэмсэн утгыг бот харахгүй.)",
+    );
+    return new Response(lines.join("\n"), plain);
   }
-  if ((url.searchParams.get("key") || "").trim() !== secret) {
-    return new Response(`❌ Буруу key. Cloudflare-д хадгалсан WEBHOOK_SECRET-тэй таарахгүй байна (хадгалсан нь ${secret.length} тэмдэгттэй).`, { status: 403, ...plain });
-  }
-  if (!/^[A-Za-z0-9_-]{1,256}$/.test(secret)) {
-    return new Response("❌ WEBHOOK_SECRET-д зөвхөн англи үсэг, тоо, _ болон - ашиглана уу.", { status: 400, ...plain });
-  }
-  const missing = ["BOT_TOKEN", "GEMINI_API_KEY", "GITHUB_TOKEN", "ADMIN_IDS"].filter((k) => !env[k]);
+
   const hook = await tg(env, "setWebhook", {
     url: `${url.origin}/`,
-    secret_token: secret,
+    secret_token: await secretOf(env),
     allowed_updates: ["message"],
     drop_pending_updates: true,
   });
   const me = await tg(env, "getMe", {});
-  const lines = [
+  lines.push(
     hook.ok ? "✅ Webhook тохирлоо" : `❌ Webhook алдаа: ${hook.description}`,
     me.ok ? `🤖 Бот: @${me.result.username}` : `❌ BOT_TOKEN буруу байж магадгүй: ${me.description}`,
-    missing.length ? `⚠️ Дутуу тохиргоо: ${missing.join(", ")}` : "✅ Бүх тохиргоо бүрэн",
-  ];
+  );
+  if (!String(env.ADMIN_IDS || "").trim()) {
+    lines.push("", "ℹ️ Ботод хувийн чатаар /start гэж бичээд гарсан ID-гаа ADMIN_IDS нэрээр нэмнэ үү.");
+  }
   return new Response(lines.join("\n"), plain);
 }
 
@@ -307,7 +313,7 @@ function github(env, method, body) {
 
 // ---------------- Telegram ----------------
 async function tg(env, method, payload) {
-  const r = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
+  const r = await fetch(`https://api.telegram.org/bot${String(env.BOT_TOKEN || "").trim()}/${method}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(payload),
@@ -351,8 +357,14 @@ function stripMention(text, username) {
   return text.replace(new RegExp(`@${username}\\b`, "ig"), "").replace(/\s+/g, " ").trim();
 }
 
-function secretOf(env) {
-  return String(env.WEBHOOK_SECRET || "").trim();
+/** WEBHOOK_SECRET тохируулаагүй бол BOT_TOKEN-оос автоматаар гаргана. */
+async function secretOf(env) {
+  const own = String(env.WEBHOOK_SECRET || "").trim();
+  if (/^[A-Za-z0-9_-]{1,256}$/.test(own)) return own;
+  const token = String(env.BOT_TOKEN || "").trim();
+  if (!token) return "";
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("ard-qa-bot:" + token));
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 48);
 }
 
 function adminIds(env) {
