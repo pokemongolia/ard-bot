@@ -23,9 +23,10 @@ const USER_COOLDOWN_MS = 8_000; // нэг хүн хэр олон удаа асу
 const MAX_QUESTION = 600;
 const MAX_TG_TEXT = 4000;
 const SEP = "\n---\n";
-const MAX_EXTRACT = 30; // нэг удаад AI-аар гаргах мэдээллийн дээд тоо
+const MAX_EXTRACT = 60; // нэг удаад AI-аар гаргах мэдээллийн дээд тоо
 const MAX_PHOTO_BYTES = 1_500_000;
 const MAX_FILE_BYTES = 4_000_000;
+const MAX_DOC_CHARS = 60_000; // Excel/Word-оос AI руу илгээх текстийн дээд урт
 const HEADER =
   "# Ард ботын мэдээллийн сан\n\n" +
   "Энэ файлд бот асуултад хариулахдаа ашиглах мэдээлэл хадгалагдана.\n" +
@@ -92,7 +93,7 @@ async function handleUpdate(update, env) {
   const msg = update.message;
   if (!msg || !msg.from || msg.from.is_bot) return;
   const text = (msg.text ?? msg.caption ?? "").trim();
-  const hasMedia = Boolean(pickMedia(msg));
+  const hasMedia = Boolean(msg.photo?.length || msg.document);
   if (!text && !hasMedia) return;
 
   const me = await getMe(env);
@@ -137,7 +138,7 @@ async function handleCommand(msg, text, env, isAdmin, me) {
       `Таны Telegram ID: ${msg.from.id}`;
     const admin =
       "\n\n👑 Админ командууд (энэ хувийн чатад):\n" +
-      "• Текст эсвэл зураг (PDF) илгээвэл AI уншаад сэдэв тус бүрээр нь тусдаа мэдээлэл болгон хадгална\n" +
+      "• Текст, зураг, PDF, Excel, Word, CSV илгээвэл AI уншаад сэдэв тус бүрээр нь тусдаа мэдээлэл болгон хадгална\n" +
       "• \"!\"-ээр эхэлсэн текстийг AI-гүйгээр яг байгаагаар нь хадгална\n" +
       "• /list – хадгалсан мэдээллийн жагсаалт\n" +
       "• /del 3 – 3 дугаар мэдээллийг устгах";
@@ -189,16 +190,26 @@ async function addEntry(msg, text, env) {
     items = [text.replace(/^!+\s*/, "")].filter(Boolean);
   } else {
     await tg(env, "sendChatAction", { chat_id: msg.chat.id, action: "typing" });
+    if (msg.document && !media) {
+      return send(
+        env,
+        msg,
+        "⚠️ Энэ төрлийн файлыг уншиж чадахгүй байна.\nДэмжих төрөл: зураг, PDF, Excel (.xlsx), Word (.docx), CSV, TXT.\nХуучин .xls/.doc бол .xlsx/.docx болгож хадгалаад илгээнэ үү.",
+      );
+    }
     let file = null;
+    let docText = "";
     if (media) {
       try {
-        file = await downloadMedia(env, media);
+        if (media.kind === "gemini") file = await downloadMedia(env, media);
+        else docText = await readDocumentText(env, media);
       } catch (e) {
-        return send(env, msg, `⚠️ Файлыг татаж чадсангүй: ${truncate(String(e?.message || e), 200)}`);
+        return send(env, msg, `⚠️ Файлыг уншиж чадсангүй: ${truncate(String(e?.message || e), 200)}`);
       }
+      if (media.kind !== "gemini" && !docText.trim()) return send(env, msg, "🤔 Файл хоосон байна.");
     }
     try {
-      items = await extractEntries(env, text, file);
+      items = await extractEntries(env, text, file, docText ? { name: media.name, text: docText } : null);
     } catch (e) {
       console.error("extract error:", e?.message || e);
       if (file) return send(env, msg, "⚠️ Зургийг уншиж чадсангүй. Түр хүлээгээд дахин илгээнэ үү.");
@@ -232,17 +243,20 @@ const EXTRACT_PROMPT = `Чи Telegram группийн мэдээллийн са
 5. Монгол хэлээр бич. Эх нь өөр хэл дээр бол монгол руу орчуул, гэхдээ нэр, холбоосыг хэвээр нь үлдээ.
 6. Мэндчилгээ, сурталчилгааны хоосон үг, давхардлыг орхи. Markdown бүү ашигла.
 7. "Админы тайлбар" байвал түүнийг нэмэлт мэдээлэл/контекст болгон ашигла.
-8. Хэрэгтэй мэдээлэл олдохгүй бол хоосон массив буцаа.
+8. Хүснэгт (Excel, CSV) бол мөр бүрийг, эсвэл нэг сэдэвт хамаарах хэдэн мөрийг нэг мэдээлэл болго. Баганын нэрийг утгатай нь хамт бич (жишээ нь "Үнэ: 5,000₮").
+9. Хэрэгтэй мэдээлэл олдохгүй бол хоосон массив буцаа.
 Хариултыг зөвхөн JSON string массив хэлбэрээр буцаа.`;
 
-async function extractEntries(env, text, file) {
+async function extractEntries(env, text, file, doc = null) {
   const parts = [];
   if (file) parts.push({ file_data: { mime_type: file.mime, file_uri: file.uri } });
+  const attached = Boolean(file || doc);
   parts.push({
     text:
       `Өнөөдөр: ${todayUB()}\n` +
       (file ? `Хавсаргасан файлаас мэдээлэл гарга.\n` : "") +
-      (text ? `=== ${file ? "АДМИНЫ ТАЙЛБАР" : "ИЛГЭЭСЭН ТЕКСТ"} ===\n${text}` : ""),
+      (doc ? `=== ФАЙЛЫН АГУУЛГА (${doc.name}) ===\n${doc.text}\n=== ФАЙЛЫН ТӨГСГӨЛ ===\n` : "") +
+      (text ? `=== ${attached ? "АДМИНЫ ТАЙЛБАР" : "ИЛГЭЭСЭН ТЕКСТ"} ===\n${text}` : ""),
   });
   const out = await callGemini(env, {
     system: EXTRACT_PROMPT,
@@ -273,16 +287,24 @@ function pickMedia(msg) {
   if (msg.photo?.length) {
     const ok = msg.photo.filter((p) => !p.file_size || p.file_size <= MAX_PHOTO_BYTES);
     const best = (ok.length ? ok : msg.photo).at(-1);
-    return { file_id: best.file_id, mime: "image/jpeg", size: best.file_size || 0 };
+    return { kind: "gemini", file_id: best.file_id, mime: "image/jpeg", size: best.file_size || 0, name: "photo.jpg" };
   }
   const d = msg.document;
-  if (d && (/^image\//.test(d.mime_type || "") || d.mime_type === "application/pdf")) {
-    return { file_id: d.file_id, mime: d.mime_type, size: d.file_size || 0 };
+  if (!d) return null;
+  const name = d.file_name || "file";
+  const ext = (name.match(/\.([a-z0-9]+)$/i)?.[1] || "").toLowerCase();
+  const mime = d.mime_type || "";
+  const base = { file_id: d.file_id, size: d.file_size || 0, name };
+  if (/^image\//.test(mime) || mime === "application/pdf" || ext === "pdf") {
+    return { ...base, kind: "gemini", mime: ext === "pdf" ? "application/pdf" : mime };
   }
+  if (ext === "xlsx" || mime === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") return { ...base, kind: "xlsx" };
+  if (ext === "docx" || mime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") return { ...base, kind: "docx" };
+  if (["csv", "txt", "tsv", "md"].includes(ext) || /^text\//.test(mime)) return { ...base, kind: "text" };
   return null;
 }
 
-async function downloadMedia(env, media) {
+async function fetchTelegramFile(env, media) {
   if (media.size > MAX_FILE_BYTES) throw new Error(`файл хэт том (${Math.round(media.size / 1e6)}MB, дээд хэмжээ ${MAX_FILE_BYTES / 1e6}MB)`);
   const info = await tg(env, "getFile", { file_id: media.file_id });
   if (!info.ok) throw new Error(info.description || "getFile амжилтгүй");
@@ -290,6 +312,174 @@ async function downloadMedia(env, media) {
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const buf = await r.arrayBuffer();
   if (buf.byteLength > MAX_FILE_BYTES) throw new Error("файл хэт том");
+  return buf;
+}
+
+/** Excel / Word / CSV / TXT файлыг энгийн текст болгоно. */
+async function readDocumentText(env, media) {
+  const buf = await fetchTelegramFile(env, media);
+  let out;
+  if (media.kind === "xlsx") out = await xlsxToText(buf);
+  else if (media.kind === "docx") out = await docxToText(buf);
+  else out = new TextDecoder().decode(buf).replace(/^\uFEFF/, "");
+  return out.length > MAX_DOC_CHARS ? out.slice(0, MAX_DOC_CHARS) + "\n…(үлдсэн хэсгийг тасаллаа)" : out;
+}
+
+// ---------------- ZIP / XLSX / DOCX ----------------
+async function unzip(buf, wanted) {
+  const u8 = new Uint8Array(buf);
+  const dv = new DataView(buf);
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) throw new Error("файл гэмтсэн эсвэл .xlsx/.docx биш байна");
+  const count = dv.getUint16(eocd + 10, true);
+  let p = dv.getUint32(eocd + 16, true);
+  const dec = new TextDecoder();
+  const files = {};
+  for (let n = 0; n < count; n++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const method = dv.getUint16(p + 10, true);
+    const csize = dv.getUint32(p + 20, true);
+    const nlen = dv.getUint16(p + 28, true);
+    const elen = dv.getUint16(p + 30, true);
+    const clen = dv.getUint16(p + 32, true);
+    const lho = dv.getUint32(p + 42, true);
+    const name = dec.decode(u8.subarray(p + 46, p + 46 + nlen));
+    p += 46 + nlen + elen + clen;
+    if (!wanted(name)) continue;
+    const start = lho + 30 + dv.getUint16(lho + 26, true) + dv.getUint16(lho + 28, true);
+    const data = u8.subarray(start, start + csize);
+    if (method === 0) files[name] = dec.decode(data);
+    else if (method === 8) {
+      const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      files[name] = await new Response(stream).text();
+    }
+  }
+  return files;
+}
+
+function xmlText(s) {
+  return s
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d))
+    .replace(/&amp;/g, "&");
+}
+
+function attr(tag, name) {
+  const m = tag.match(new RegExp(`\\s${name}="([^"]*)"`));
+  return m ? xmlText(m[1]) : null;
+}
+
+async function xlsxToText(buf) {
+  const f = await unzip(buf, (n) => /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|worksheets\/[^/]+\.xml)$/.test(n));
+  const shared = [...(f["xl/sharedStrings.xml"] || "").matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) =>
+    [...m[1].matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((t) => xmlText(t[1])).join(""),
+  );
+
+  // Огноо форматтай стилүүдийг олох
+  const styles = f["xl/styles.xml"] || "";
+  const customFmt = {};
+  for (const m of styles.matchAll(/<numFmt\s[^>]*>/g)) customFmt[attr(m[0], "numFmtId")] = attr(m[0], "formatCode") || "";
+  const isDateFmt = (id) => {
+    const n = +id;
+    if ((n >= 14 && n <= 22) || (n >= 45 && n <= 47)) return true;
+    const code = (customFmt[id] || "").replace(/"[^"]*"|\[[^\]]*\]/g, "");
+    return /[dy]/i.test(code) || /(^|[^a-z])m{1,4}([^a-z]|$)/i.test(code) && /[dyh]/i.test(code);
+  };
+  const xfs = (styles.match(/<cellXfs[^>]*>([\s\S]*?)<\/cellXfs>/)?.[1] || "").match(/<xf\s[^>]*>/g) || [];
+  const dateStyle = xfs.map((x) => isDateFmt(attr(x, "numFmtId") || "0"));
+
+  const rels = {};
+  for (const m of (f["xl/_rels/workbook.xml.rels"] || "").matchAll(/<Relationship\s[^>]*>/g)) {
+    rels[attr(m[0], "Id")] = (attr(m[0], "Target") || "").replace(/^\/?(xl\/)?/, "xl/");
+  }
+  const sheets = [...(f["xl/workbook.xml"] || "").matchAll(/<sheet\s[^>]*>/g)].map((m) => ({
+    name: attr(m[0], "name") || "Sheet",
+    path: rels[attr(m[0], "r:id")],
+  }));
+
+  const out = [];
+  for (const sh of sheets) {
+    const xml = f[sh.path];
+    if (!xml) continue;
+    const rows = [];
+    for (const row of xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
+      const cells = [];
+      for (const c of row[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+        const head = c[1] || "";
+        const body = c[2] || "";
+        const col = colIndex(attr(" " + head, "r") || "");
+        const t = attr(" " + head, "t");
+        const v = body.match(/<v>([\s\S]*?)<\/v>/)?.[1];
+        let val = "";
+        if (t === "s") val = shared[+v] ?? "";
+        else if (t === "inlineStr") val = [...body.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((x) => xmlText(x[1])).join("");
+        else if (t === "b") val = v === "1" ? "TRUE" : "FALSE";
+        else if (v !== undefined) {
+          val = xmlText(v);
+          const st = +(attr(" " + head, "s") || 0);
+          if (t !== "str" && t !== "e" && dateStyle[st] && /^-?\d+(\.\d+)?$/.test(val)) val = excelDate(+val);
+        }
+        if (col >= 0) cells[col] = val.replace(/\s+/g, " ").trim();
+        else cells.push(val.replace(/\s+/g, " ").trim());
+      }
+      const line = Array.from(cells, (x) => x ?? "").join(" | ").replace(/(\s\|\s)+$/, "");
+      if (line.replace(/[|\s]/g, "")) rows.push(line);
+    }
+    if (rows.length) out.push(`### ${sheet_label(sh.name)}\n${rows.join("\n")}`);
+  }
+  return out.join("\n\n");
+}
+
+function sheet_label(name) {
+  return `Хуудас: ${name}`;
+}
+
+function colIndex(ref) {
+  const letters = ref.match(/^[A-Z]+/)?.[0];
+  if (!letters) return -1;
+  let n = 0;
+  for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64);
+  return n - 1;
+}
+
+function excelDate(serial) {
+  const ms = Math.round((serial - 25569) * 86400000);
+  const iso = new Date(ms).toISOString();
+  return serial % 1 ? iso.slice(0, 16).replace("T", " ") : iso.slice(0, 10);
+}
+
+async function docxToText(buf) {
+  const f = await unzip(buf, (n) => n === "word/document.xml");
+  const xml = f["word/document.xml"];
+  if (!xml) throw new Error("Word файлын агуулга олдсонгүй");
+  return xmlText(
+    xml
+      .replace(/<w:tab\/>/g, "\t")
+      .replace(/<w:br\/>/g, "\n")
+      .replace(/<\/w:p>\s*<\/w:tc>/g, "</w:tc>")
+      .replace(/<\/w:tc>/g, " | ")
+      .replace(/<\/w:tr>/g, "\n")
+      .replace(/<\/w:p>/g, "\n")
+      .replace(/<[^>]+>/g, ""),
+  )
+    .replace(/ \| *\n/g, "\n")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+async function downloadMedia(env, media) {
+  const buf = await fetchTelegramFile(env, media);
   return uploadToGemini(env, buf, media.mime);
 }
 
@@ -560,4 +750,4 @@ function b64decode(b64) {
 }
 
 // Тестэд зориулсан
-export const _test = { parseKnowledge, buildKnowledge, b64encode, b64decode, stripMention, isMentioned };
+export const _test = { xlsxToText, docxToText, parseKnowledge, buildKnowledge, b64encode, b64decode, stripMention, isMentioned };
