@@ -38,7 +38,7 @@ export default {
     if (url.pathname === "/setup") return setup(url, env);
     if (request.method !== "POST") return new Response("Ard QA bot ажиллаж байна ✅");
 
-    if (request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== env.WEBHOOK_SECRET) {
+    if (!secretOf(env) || request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== secretOf(env)) {
       return new Response("forbidden", { status: 403 });
     }
     const update = await request.json().catch(() => null);
@@ -51,13 +51,21 @@ export default {
 
 // ---------------- Webhook тохируулах ----------------
 async function setup(url, env) {
-  if (!env.WEBHOOK_SECRET || url.searchParams.get("key") !== env.WEBHOOK_SECRET) {
-    return new Response("Буруу key. /setup?key=WEBHOOK_SECRET гэж нээнэ үү.", { status: 403 });
+  const secret = secretOf(env);
+  const plain = { headers: { "content-type": "text/plain; charset=utf-8" } };
+  if (!secret) {
+    return new Response("❌ WEBHOOK_SECRET тохируулаагүй байна. Cloudflare → Settings → Variables and Secrets-д нэмээд Deploy дарна уу.", { status: 500, ...plain });
+  }
+  if ((url.searchParams.get("key") || "").trim() !== secret) {
+    return new Response(`❌ Буруу key. Cloudflare-д хадгалсан WEBHOOK_SECRET-тэй таарахгүй байна (хадгалсан нь ${secret.length} тэмдэгттэй).`, { status: 403, ...plain });
+  }
+  if (!/^[A-Za-z0-9_-]{1,256}$/.test(secret)) {
+    return new Response("❌ WEBHOOK_SECRET-д зөвхөн англи үсэг, тоо, _ болон - ашиглана уу.", { status: 400, ...plain });
   }
   const missing = ["BOT_TOKEN", "GEMINI_API_KEY", "GITHUB_TOKEN", "ADMIN_IDS"].filter((k) => !env[k]);
   const hook = await tg(env, "setWebhook", {
     url: `${url.origin}/`,
-    secret_token: env.WEBHOOK_SECRET,
+    secret_token: secret,
     allowed_updates: ["message"],
     drop_pending_updates: true,
   });
@@ -67,7 +75,7 @@ async function setup(url, env) {
     me.ok ? `🤖 Бот: @${me.result.username}` : `❌ BOT_TOKEN буруу байж магадгүй: ${me.description}`,
     missing.length ? `⚠️ Дутуу тохиргоо: ${missing.join(", ")}` : "✅ Бүх тохиргоо бүрэн",
   ];
-  return new Response(lines.join("\n"), { headers: { "content-type": "text/plain; charset=utf-8" } });
+  return new Response(lines.join("\n"), plain);
 }
 
 // ---------------- Мессеж боловсруулах ----------------
@@ -341,6 +349,10 @@ function isMentioned(msg, me) {
 // ---------------- Туслах функцүүд ----------------
 function stripMention(text, username) {
   return text.replace(new RegExp(`@${username}\\b`, "ig"), "").replace(/\s+/g, " ").trim();
+}
+
+function secretOf(env) {
+  return String(env.WEBHOOK_SECRET || "").trim();
 }
 
 function adminIds(env) {
