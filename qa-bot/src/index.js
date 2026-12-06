@@ -136,7 +136,9 @@ async function status(url, env) {
 // ---------------- Мессеж боловсруулах ----------------
 async function handleUpdate(update, env) {
   const msg = update.message;
-  if (!msg || !msg.from || msg.from.is_bot) return;
+  if (!msg || !msg.from) return;
+  // Нэргүй (anonymous) админы мессеж GroupAnonymousBot-оос ирдэг тул sender_chat-тай бол зөвшөөрнө
+  if (msg.from.is_bot && !msg.sender_chat) return;
   const text = (msg.text ?? msg.caption ?? "").trim();
   const hasMedia = Boolean(msg.photo?.length || msg.document);
   if (!text && !hasMedia) return;
@@ -565,7 +567,7 @@ async function uploadToGemini(env, buf, mime) {
 
 async function answer(msg, question, env) {
   const now = Date.now();
-  const key = String(msg.from.id);
+  const key = String(msg.sender_chat?.id ?? msg.from.id);
   if (now - (lastAsk.get(key) || 0) < USER_COOLDOWN_MS) return;
   lastAsk.set(key, now);
   if (lastAsk.size > 5000) lastAsk.clear();
@@ -576,7 +578,7 @@ async function answer(msg, question, env) {
 
   let reply;
   try {
-    reply = await askGemini(env, kb, truncate(question, MAX_QUESTION), msg.from.first_name || "");
+    reply = await askGemini(env, kb, truncate(question, MAX_QUESTION), msg.sender_chat ? "Админ" : msg.from.first_name || "");
   } catch (e) {
     console.error("gemini error:", e?.message || e);
     reply = "Уучлаарай, яг одоо хариулж чадсангүй. Түр хүлээгээд дахин асуугаарай.";
