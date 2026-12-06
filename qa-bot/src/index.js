@@ -40,6 +40,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/setup") return setup(url, env);
+    if (url.pathname === "/status") return status(url, env);
     if (request.method !== "POST") return new Response("Ard QA bot ажиллаж байна ✅");
 
     const secret = await secretOf(env);
@@ -84,6 +85,50 @@ async function setup(url, env) {
   );
   if (!String(env.ADMIN_IDS || "").trim()) {
     lines.push("", "ℹ️ Ботод хувийн чатаар /start гэж бичээд гарсан ID-гаа ADMIN_IDS нэрээр нэмнэ үү.");
+  }
+  return new Response(lines.join("\n"), plain);
+}
+
+// ---------------- Эрүүл мэндийн шалгалт ----------------
+async function status(url, env) {
+  const plain = { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } };
+  const lines = [`Шалгасан цаг: ${new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 16).replace("T", " ")} (УБ)`, ""];
+  const names = ["BOT_TOKEN", "GEMINI_API_KEY", "GITHUB_TOKEN", "ADMIN_IDS"];
+  lines.push(...names.map((k) => `${String(env[k] || "").trim() ? "✅" : "❌"} ${k}`), "");
+
+  // Telegram
+  const me = await tg(env, "getMe", {});
+  lines.push(me.ok ? `✅ Бот: @${me.result.username}` : `❌ Telegram: ${me.description}`);
+  const wh = await tg(env, "getWebhookInfo", {});
+  if (wh.ok) {
+    const w = wh.result;
+    const expected = `${url.origin}/`;
+    lines.push(w.url === expected ? "✅ Webhook энэ worker руу заасан" : `❌ Webhook өөр газар заасан: "${w.url || "(хоосон)"}" → /setup-ийг нээнэ үү`);
+    lines.push(`   Хүлээгдэж буй мессеж: ${w.pending_update_count}`);
+    if (w.last_error_date) {
+      const ago = Math.round((Date.now() / 1000 - w.last_error_date) / 60);
+      lines.push(`   ⚠️ Сүүлийн алдаа (${ago} мин өмнө): ${w.last_error_message}`);
+    }
+  }
+
+  // GitHub
+  try {
+    const kb = await loadKnowledge(env, true);
+    lines.push(`✅ Мэдээллийн сан: ${kb.entries.length} мэдээлэл`);
+  } catch (e) {
+    lines.push(`❌ GitHub: ${truncate(String(e?.message || e), 200)}`);
+  }
+
+  // Gemini
+  try {
+    const out = await callGemini(env, {
+      system: "Зөвхөн OK гэж хариул.",
+      parts: [{ text: "ping" }],
+      generationConfig: { temperature: 0, maxOutputTokens: 256 },
+    });
+    lines.push(`✅ Gemini ажиллаж байна (${truncate(out, 20)})`);
+  } catch (e) {
+    lines.push(`❌ Gemini: ${truncate(String(e?.message || e), 300)}`);
   }
   return new Response(lines.join("\n"), plain);
 }
@@ -565,6 +610,7 @@ async function askGemini(env, kb, question, name) {
 async function callGemini(env, { system, parts, generationConfig }) {
   const models = env.GEMINI_MODEL ? [env.GEMINI_MODEL] : DEFAULT_MODELS;
   let lastErr;
+  const errs = [];
   for (const model of models) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
@@ -587,8 +633,10 @@ async function callGemini(env, { system, parts, generationConfig }) {
       continue;
     }
     lastErr = new Error(`${model}: ${r.status} ${data.error?.message || ""}`);
+    errs.push(truncate(lastErr.message, 160));
     console.warn(lastErr.message);
   }
+  if (errs.length > 1) throw new Error(errs.join(" | "));
   throw lastErr;
 }
 
