@@ -34,8 +34,12 @@ const HEADER =
 
 let kbCache = { text: null, sha: null, at: 0 };
 let meCache = null;
+// Түр оношилгоо: энэ хугацаа хүртэл ирсэн мессеж бүрийн талаар админд мэдэгдэнэ
+const DEBUG_UNTIL = Date.parse("2026-12-06T14:30:00Z");
+let noteCount = 0;
 const recent = []; // сүүлийн шинэчлэлүүдийн товч бүртгэл (/status-д харуулна)
 function note(line) {
+  noteCount++;
   recent.push(`${new Date(Date.now() + 8 * 3600_000).toISOString().slice(11, 19)} ${line}`);
   if (recent.length > 15) recent.shift();
 }
@@ -56,8 +60,19 @@ export default {
     if (update) {
       const m = update.message;
       note(m ? `ирсэн: ${m.chat?.type} ${m.text ? "текст" : m.photo ? "зураг" : m.document ? "файл" : "бусад"} from=${m.from?.id}${m.from?.is_bot ? "(bot)" : ""}` : `ирсэн: ${Object.keys(update).filter((k) => k !== "update_id").join(",")}`);
+      const debug = Date.now() < DEBUG_UNTIL && !env.NO_DEBUG && adminIds(env)[0];
+      const startNotes = noteCount;
+      const summary = recent.at(-1);
       ctx.waitUntil(
-        handleUpdate(update, env).catch(async (e) => {
+        (async () => {
+          if (debug) await tg(env, "sendMessage", { chat_id: adminIds(env)[0], text: `🔎 [оношилгоо] ${summary}${m?.text ? `\n«${truncate(m.text, 80)}»` : ""}` });
+          await handleUpdate(update, env);
+          if (debug) {
+            const diff = noteCount - startNotes;
+            const extra = diff > 0 ? recent.slice(-Math.min(diff, recent.length)) : [];
+            await tg(env, "sendMessage", { chat_id: adminIds(env)[0], text: `🔎 [оношилгоо] дууслаа${extra.length ? "\n" + extra.join("\n") : ""}` });
+          }
+        })().catch(async (e) => {
           const err = String(e?.stack || e);
           console.error("update error:", err);
           note(`АЛДАА: ${truncate(err, 200)}`);
@@ -172,10 +187,10 @@ async function handleUpdate(update, env) {
   const msg = update.message;
   if (!msg || !msg.from) return;
   // Нэргүй (anonymous) админы мессеж GroupAnonymousBot-оос ирдэг тул sender_chat-тай бол зөвшөөрнө
-  if (msg.from.is_bot && !msg.sender_chat) return;
+  if (msg.from.is_bot && !msg.sender_chat) return note("алгаслаа: бот илгээсэн");
   const text = (msg.text ?? msg.caption ?? "").trim();
   const hasMedia = Boolean(msg.photo?.length || msg.document);
-  if (!text && !hasMedia) return;
+  if (!text && !hasMedia) return note("алгаслаа: текст, файл алга");
 
   const me = await getMe(env);
   const isPrivate = msg.chat.type === "private";
@@ -194,11 +209,12 @@ async function handleUpdate(update, env) {
   }
 
   // Групп: ботыг tag хийсэн, ботын мессежид reply хийсэн, эсвэл "?"-ээр эхэлсэн үед хариулна
-  if (!text) return;
+  if (!text) return note("алгаслаа: группийн файл");
   const mentioned = isMentioned(msg, me);
   const repliedToBot = msg.reply_to_message?.from?.id === me.id;
   const triggered = /^[?？]+\s*\S/.test(text);
-  if (!mentioned && !repliedToBot && !triggered) return;
+  if (!mentioned && !repliedToBot && !triggered) return note("алгаслаа: tag, ?, reply алга");
+  note(`групп асуулт: ${mentioned ? "tag" : triggered ? "?" : "reply"}`);
 
   const question = stripMention(text, me.username).replace(/^[?？]+\s*/, "");
   if (question.startsWith("/")) return handleCommand(msg, question, env, false, me);
@@ -602,7 +618,7 @@ async function uploadToGemini(env, buf, mime) {
 async function answer(msg, question, env) {
   const now = Date.now();
   const key = String(msg.sender_chat?.id ?? msg.from.id);
-  if (now - (lastAsk.get(key) || 0) < USER_COOLDOWN_MS) return;
+  if (now - (lastAsk.get(key) || 0) < USER_COOLDOWN_MS) return note("алгаслаа: 8 сек хүлээлт");
   lastAsk.set(key, now);
   if (lastAsk.size > 5000) lastAsk.clear();
 
