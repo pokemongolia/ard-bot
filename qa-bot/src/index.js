@@ -34,6 +34,11 @@ const HEADER =
 
 let kbCache = { text: null, sha: null, at: 0 };
 let meCache = null;
+const recent = []; // сүүлийн шинэчлэлүүдийн товч бүртгэл (/status-д харуулна)
+function note(line) {
+  recent.push(`${new Date(Date.now() + 8 * 3600_000).toISOString().slice(11, 19)} ${line}`);
+  if (recent.length > 15) recent.shift();
+}
 const lastAsk = new Map();
 
 export default {
@@ -49,7 +54,17 @@ export default {
     }
     const update = await request.json().catch(() => null);
     if (update) {
-      ctx.waitUntil(handleUpdate(update, env).catch((e) => console.error("update error:", e?.stack || e)));
+      const m = update.message;
+      note(m ? `ирсэн: ${m.chat?.type} ${m.text ? "текст" : m.photo ? "зураг" : m.document ? "файл" : "бусад"} from=${m.from?.id}${m.from?.is_bot ? "(bot)" : ""}` : `ирсэн: ${Object.keys(update).filter((k) => k !== "update_id").join(",")}`);
+      ctx.waitUntil(
+        handleUpdate(update, env).catch(async (e) => {
+          const err = String(e?.stack || e);
+          console.error("update error:", err);
+          note(`АЛДАА: ${truncate(err, 200)}`);
+          const admin = adminIds(env)[0];
+          if (admin) await tg(env, "sendMessage", { chat_id: admin, text: `⚠️ Бот алдаа: ${truncate(err, 800)}` }).catch(() => {});
+        }),
+      );
     }
     return new Response("ok");
   },
@@ -130,6 +145,25 @@ async function status(url, env) {
   } catch (e) {
     lines.push(`❌ Gemini: ${truncate(String(e?.message || e), 300)}`);
   }
+  // Админ руу тест мессеж илгээх
+  const admin = adminIds(env)[0];
+  if (admin) {
+    const t = await tg(env, "sendMessage", { chat_id: admin, text: "🔧 /status-ээс илгээсэн тест мессеж. Энэ ирсэн бол бот мессеж илгээж чадаж байна." });
+    lines.push(t.ok ? `✅ Админ (${admin}) руу тест мессеж илгээлээ` : `❌ Админ руу илгээж чадсангүй: ${t.description}`);
+  }
+
+  // Бодит асуултаар туршилт
+  const q = url.searchParams.get("q");
+  if (q) {
+    try {
+      const { text: kb } = await loadKnowledge(env);
+      lines.push("", `Туршилтын асуулт: ${q}`, `Хариулт: ${await askGemini(env, kb, q, "Тест")}`);
+    } catch (e) {
+      lines.push("", `❌ Туршилтын асуулт: ${truncate(String(e?.message || e), 300)}`);
+    }
+  }
+
+  lines.push("", "Сүүлийн үйл явдал (энэ серверийн санах ойд):", ...(recent.length ? recent : ["(одоогоор алга)"]));
   return new Response(lines.join("\n"), plain);
 }
 
@@ -721,7 +755,10 @@ async function tg(env, method, payload) {
     body: JSON.stringify(payload),
   });
   const data = await r.json().catch(() => ({ ok: false, description: `HTTP ${r.status}` }));
-  if (!data.ok) console.error(`telegram ${method} алдаа:`, data.description);
+  if (!data.ok) {
+    console.error(`telegram ${method} алдаа:`, data.description);
+    if (method !== "getWebhookInfo") note(`Telegram ${method} алдаа: ${data.description}`);
+  }
   return data;
 }
 
