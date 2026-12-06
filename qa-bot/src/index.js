@@ -35,7 +35,7 @@ const HEADER =
 let kbCache = { text: null, sha: null, at: 0 };
 let meCache = null;
 // Түр оношилгоо: энэ хугацаа хүртэл ирсэн мессеж бүрийн талаар админд мэдэгдэнэ
-const DEBUG_UNTIL = Date.parse("2026-12-06T14:30:00Z");
+const DEBUG_UNTIL = 0; // оношилгоо хэрэгтэй бол Date.parse("ОГНОО") гэж тохируулна
 let noteCount = 0;
 const recent = []; // сүүлийн шинэчлэлүүдийн товч бүртгэл (/status-д харуулна)
 function note(line) {
