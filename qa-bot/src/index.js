@@ -17,13 +17,21 @@
  */
 
 const DEFAULT_REPO = "pokemongolia/ard-bot";
-// Загвар бүр тусдаа үнэгүй хязгаартай тул нэгнийх дүүрвэл дараагийнхыг оролдоно
-const DEFAULT_MODELS = [
-  "gemini-3.5-flash",
+// Загвар бүр тусдаа үнэгүй хязгаартай тул нэгнийх дүүрвэл дараагийнхыг оролдоно.
+// Асуултад: Flash-Lite (өдрийн үнэгүй хязгаар өндөр) эхэнд.
+const ANSWER_MODELS = [
+  "gemini-3.5-flash-lite",
   "gemini-3.1-flash-lite",
-  "gemini-2.5-flash",
-  "gemini-2.5-flash-lite",
+  "gemini-flash-lite-latest",
+  "gemini-3.5-flash",
   "gemini-flash-latest",
+];
+// Файл/зураг уншихад: илүү чадалтай Flash эхэнд (өдрийн хязгаар бага ч ховор ашиглагдана).
+const EXTRACT_MODELS = [
+  "gemini-3.5-flash",
+  "gemini-flash-latest",
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
   "gemini-flash-lite-latest",
 ];
 let lastGeminiAlert = 0;
@@ -366,6 +374,7 @@ async function extractEntries(env, text, file, doc = null) {
   });
   const out = await callGemini(env, {
     system: EXTRACT_PROMPT,
+    models: EXTRACT_MODELS,
     parts,
     generationConfig: {
       temperature: 0.1,
@@ -682,8 +691,8 @@ async function askGemini(env, kb, question, name) {
   return out.replace(/\*\*(.+?)\*\*/g, "$1");
 }
 
-async function callGemini(env, { system, parts, generationConfig }) {
-  const models = env.GEMINI_MODEL ? [env.GEMINI_MODEL] : DEFAULT_MODELS;
+async function callGemini(env, { system, parts, generationConfig, models: preferred = ANSWER_MODELS }) {
+  const models = env.GEMINI_MODEL ? [env.GEMINI_MODEL] : preferred;
   let lastErr;
   const errs = [];
   for (const model of models) {
