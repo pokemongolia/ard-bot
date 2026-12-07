@@ -17,7 +17,16 @@
  */
 
 const DEFAULT_REPO = "pokemongolia/ard-bot";
-const DEFAULT_MODELS = ["gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash"];
+// Загвар бүр тусдаа үнэгүй хязгаартай тул нэгнийх дүүрвэл дараагийнхыг оролдоно
+const DEFAULT_MODELS = [
+  "gemini-3.5-flash",
+  "gemini-3.1-flash-lite",
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+  "gemini-flash-latest",
+  "gemini-flash-lite-latest",
+];
+let lastGeminiAlert = 0;
 const KNOWLEDGE_TTL_MS = 60_000; // мэдээллийн санг хэдэн мс тутамд GitHub-аас дахин унших
 const USER_COOLDOWN_MS = 8_000; // нэг хүн хэр олон удаа асууж болох
 const MAX_QUESTION = 600;
@@ -630,8 +639,22 @@ async function answer(msg, question, env) {
   try {
     reply = await askGemini(env, kb, truncate(question, MAX_QUESTION), msg.sender_chat ? "Админ" : msg.from.first_name || "");
   } catch (e) {
-    console.error("gemini error:", e?.message || e);
-    reply = "Уучлаарай, яг одоо хариулж чадсангүй. Түр хүлээгээд дахин асуугаарай.";
+    const err = String(e?.message || e);
+    console.error("gemini error:", err);
+    note(`Gemini алдаа: ${truncate(err, 200)}`);
+    const quota = /\b429\b|quota|exhausted/i.test(err);
+    reply = quota
+      ? "Уучлаарай, өнөөдрийн асуултын хязгаар дүүрсэн байна. Улаанбаатарын цагаар 16:00-аас хойш дахин асуугаарай 🙏"
+      : "Уучлаарай, яг одоо хариулж чадсангүй. Түр хүлээгээд дахин асуугаарай.";
+    // Админд 30 минутад нэгээс илүүгүй мэдэгдэнэ
+    const admin = adminIds(env)[0];
+    if (admin && Date.now() - lastGeminiAlert > 30 * 60_000) {
+      lastGeminiAlert = Date.now();
+      await tg(env, "sendMessage", {
+        chat_id: admin,
+        text: `⚠️ Gemini хариулж чадсангүй${quota ? " (үнэгүй хязгаар дүүрсэн)" : ""}:\n${truncate(err, 1500)}`,
+      });
+    }
   }
   return send(env, msg, truncate(reply, MAX_TG_TEXT));
 }
