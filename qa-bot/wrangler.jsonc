@@ -4,6 +4,8 @@
   "main": "src/index.js",
   "compatibility_date": "2026-11-01",
   "observability": { "enabled": true },
+  // Өдөр бүр 13:00 UTC = 21:00 Улаанбаатар – админд тайлан илгээнэ
+  "triggers": { "crons": ["0 13 * * *"] },
   // Нууц түлхүүрүүд энд биш, Cloudflare dashboard → Settings → Variables and Secrets хэсэгт хадгалагдана.
   "keep_vars": true
 }

@@ -15,6 +15,7 @@
   Байнга ажиллуулах:   python ard_telegram_bot.py
 """
 
+import hashlib
 import json
 import logging
 import os
@@ -39,6 +40,9 @@ MAX_CAPTION = 1024   # зурагны тайлбарын хязгаар (Telegra
 MAX_MEDIA = 10       # нэг удаа илгээх зураг/видеоны дээд тоо (Telegram: 10)
 DEDUP_KEEP = 300     # давхардал шалгахад сүүлийн хэдэн постыг санах вэ
 MAX_FILE_MB = 49     # ботоор илгээх файлын хэмжээний хязгаар (Telegram: 50MB)
+# Асуулт-хариултын бот (Cloudflare) руу шинэ постыг мэдээллийн санд нэмүүлэх хаяг. Хоосон бол унтраана.
+QA_INGEST_URL = os.environ.get("QA_INGEST_URL", "")
+MIN_INGEST_CHARS = 40  # үүнээс богино постыг санд нэмэхгүй
 # ==================================
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -199,6 +203,25 @@ def send_post(channel, post_id, text, media_items):
     return True
 
 
+# ---------- Мэдээллийн санд нэмүүлэх ----------
+def ingest_post(channel, post_id, text):
+    """Шинэ постыг асуулт-хариултын бот руу илгээж, мэдээллийн санд нэмүүлнэ."""
+    if not QA_INGEST_URL or len(text.strip()) < MIN_INGEST_CHARS:
+        return
+    secret = hashlib.sha256(("ard-qa-bot:" + BOT_TOKEN.strip()).encode()).hexdigest()[:48]
+    try:
+        r = requests.post(
+            QA_INGEST_URL,
+            json={"channel": channel, "post_id": post_id, "text": text,
+                  "url": f"https://t.me/{channel}/{post_id}"},
+            headers={"X-Ard-Ingest-Secret": secret},
+            timeout=60,
+        )
+        log.info("%s: #%s санд нэмүүлэв: %s %s", channel, post_id, r.status_code, r.text[:200])
+    except Exception as e:
+        log.warning("%s: #%s санд нэмүүлж чадсангүй: %s", channel, post_id, e)
+
+
 # ---------- Давхардал шалгах ----------
 def text_key(text):
     """Постын текстээс линк, эможи, тэмдэгтийг хасаад харьцуулах түлхүүр гаргана."""
@@ -237,6 +260,7 @@ def check_channel(channel, state):
         if send_post(channel, post_id, text, media):
             log.info("%s: #%s илгээлээ (%d зураг/видео)", channel, post_id, len(media))
             state[channel] = post_id
+            ingest_post(channel, post_id, text)
             if key:
                 seen.append(key)
                 del seen[:-DEDUP_KEEP]

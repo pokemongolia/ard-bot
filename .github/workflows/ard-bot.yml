@@ -27,6 +27,7 @@ jobs:
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHAT_ID: ${{ secrets.CHAT_ID }}
+          QA_INGEST_URL: https://ard-bot.mezolbayar.workers.dev/ingest
 
       - name: Save state
         run: |
