@@ -6,6 +6,8 @@
   "observability": { "enabled": true },
   // Өдөр бүр 13:00 UTC = 21:00 Улаанбаатар – админд тайлан илгээнэ
   "triggers": { "crons": ["0 13 * * *"] },
+  // Мэдээллийн сан (Cloudflare D1, Western Europe)
+  "d1_databases": [{ "binding": "DB", "database_name": "ard-kb", "database_id": "b07fd14e-b531-45e6-9566-4e5583613977" }],
   // Нууц түлхүүрүүд энд биш, Cloudflare dashboard → Settings → Variables and Secrets хэсэгт хадгалагдана.
   "keep_vars": true
 }

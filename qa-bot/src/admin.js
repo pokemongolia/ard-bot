@@ -1,0 +1,313 @@
+/**
+ * Удирдлагын вэб хуудас: нэвтрэлт + JSON API.
+ *
+ * Нэвтрэх: админ ботод /admin гэж бичихэд 24 цагийн, нэг удаагийн холбоос ирнэ.
+ * Холбоосоор ороход 30 хоногийн session cookie тавигдана.
+ */
+import * as db from "./db.js";
+import { PAGE, LOGIN_PAGE } from "./admin-page.js";
+
+const LINK_TTL = 24 * 3600;
+const SESSION_TTL = 30 * 24 * 3600;
+const COOKIE = "ard_admin";
+
+// ---------------- Токен ----------------
+const enc = new TextEncoder();
+let keyCache = { token: null, key: null };
+
+async function hmacKey(env) {
+  const token = String(env.BOT_TOKEN || "").trim();
+  if (!token) throw new Error("BOT_TOKEN тохируулаагүй");
+  if (keyCache.token === token) return keyCache.key;
+  const raw = await crypto.subtle.digest("SHA-256", enc.encode("ard-admin:" + token));
+  const key = await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+  keyCache = { token, key };
+  return key;
+}
+
+function b64url(bytes) {
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function fromB64url(s) {
+  const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
+async function sign(env, payload) {
+  const body = b64url(enc.encode(JSON.stringify(payload)));
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(env), enc.encode(body)));
+  return `${body}.${b64url(sig)}`;
+}
+
+async function verify(env, token, kind) {
+  try {
+    const [body, sig] = String(token || "").split(".");
+    if (!body || !sig) return null;
+    const ok = await crypto.subtle.verify("HMAC", await hmacKey(env), fromB64url(sig), enc.encode(body));
+    if (!ok) return null;
+    const p = JSON.parse(new TextDecoder().decode(fromB64url(body)));
+    if (p.k !== kind || !p.e || p.e < Date.now() / 1000) return null;
+    const admins = String(env.ADMIN_IDS || "").split(",").map((s) => s.trim());
+    if (!admins.includes(String(p.u))) return null;
+    const epoch = (await db.getMeta(env, "admin_epoch")) || "0";
+    if (String(p.v || "0") !== epoch) return null;
+    return p;
+  } catch {
+    return null;
+  }
+}
+
+export async function makeAdminLink(env, uid, origin) {
+  await db.ensureSchema(env);
+  const epoch = (await db.getMeta(env, "admin_epoch")) || "0";
+  const nonce = b64url(crypto.getRandomValues(new Uint8Array(9)));
+  const t = await sign(env, { u: uid, k: "link", e: Math.floor(Date.now() / 1000) + LINK_TTL, n: nonce, v: epoch });
+  return `${origin}/admin?t=${t}`;
+}
+
+function getCookie(request, name) {
+  const m = (request.headers.get("cookie") || "").match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
+  return m ? m[1] : null;
+}
+
+// ---------------- Хариу ----------------
+const json = (o, status = 200) =>
+  new Response(JSON.stringify(o), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+const html = (body, extra = {}) =>
+  new Response(body, {
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "x-frame-options": "DENY",
+      "referrer-policy": "no-referrer",
+      ...extra,
+    },
+  });
+
+// ---------------- Үндсэн ----------------
+export async function handleAdmin(request, env, deps) {
+  const url = new URL(request.url);
+  if (!db.hasDb(env)) return html(LOGIN_PAGE("⚠️ D1 өгөгдлийн сан холбогдоогүй байна."));
+
+  // Нэг удаагийн холбоосоор нэвтрэх
+  if (url.pathname === "/admin" && url.searchParams.get("t")) {
+    const p = await verify(env, url.searchParams.get("t"), "link");
+    if (!p) return html(LOGIN_PAGE("⛔ Холбоос хүчингүй эсвэл хугацаа нь дууссан байна. Ботод /admin гэж бичээд шинэ холбоос аваарай."));
+    const usedKey = `used_link_${p.n}`;
+    if (await db.getMeta(env, usedKey)) {
+      return html(LOGIN_PAGE("⛔ Энэ холбоосыг аль хэдийн ашигласан байна. Ботод /admin гэж бичээд шинэ холбоос аваарай."));
+    }
+    await db.setMeta(env, usedKey, db.nowUB());
+    const session = await sign(env, { u: p.u, k: "session", e: Math.floor(Date.now() / 1000) + SESSION_TTL, v: p.v });
+    return new Response(null, {
+      status: 303,
+      headers: {
+        location: "/admin",
+        "set-cookie": `${COOKIE}=${session}; Path=/admin; Max-Age=${SESSION_TTL}; HttpOnly; Secure; SameSite=Lax`,
+        "cache-control": "no-store",
+      },
+    });
+  }
+
+  const session = await verify(env, getCookie(request, COOKIE), "session");
+
+  if (url.pathname === "/admin/logout") {
+    return new Response(null, {
+      status: 303,
+      headers: { location: "/admin", "set-cookie": `${COOKIE}=; Path=/admin; Max-Age=0; HttpOnly; Secure; SameSite=Lax` },
+    });
+  }
+
+  if (!url.pathname.startsWith("/admin/api/")) {
+    if (!session) return html(LOGIN_PAGE());
+    return html(PAGE);
+  }
+
+  if (!session) return json({ error: "Нэвтрээгүй байна. Ботод /admin гэж бичиж шинэ холбоос аваарай." }, 401);
+  // CSRF хамгаалалт: өөрчлөлт хийх хүсэлтэд тусгай header шаардана
+  if (request.method !== "GET" && request.headers.get("x-ard-admin") !== "1") return json({ error: "forbidden" }, 403);
+
+  try {
+    return await api(request, env, deps, url, session);
+  } catch (e) {
+    console.error("admin api:", e?.stack || e);
+    return json({ error: String(e?.message || e).slice(0, 500) }, 500);
+  }
+}
+
+async function api(request, env, deps, url, session) {
+  const path = url.pathname.slice("/admin/api".length);
+  const method = request.method;
+  const idMatch = path.match(/^\/entries\/(\d+)$/);
+  const qMatch = path.match(/^\/questions\/(\d+)$/);
+
+  if (path === "/me" && method === "GET") {
+    const counts = await db.countEntries(env);
+    const un = await db.listQuestions(env, "unanswered", 1000);
+    return json({ admin: session.u, entries: counts, unanswered: un.length, sources: db.SOURCES, today: db.todayUB() });
+  }
+
+  if (path === "/entries" && method === "GET") {
+    return json({ entries: await db.allEntries(env), today: db.todayUB() });
+  }
+
+  if (path === "/entries" && method === "POST") {
+    const b = await request.json();
+    const items = (b.items || [])
+      .map((x) => ({ text: String(x.text || "").trim(), expires: db.normDate(x.expires) }))
+      .filter((x) => x.text);
+    if (!items.length) return json({ error: "Хадгалах мэдээлэл алга." }, 400);
+    const source = db.SOURCES[b.source] ? b.source : "manual";
+    const res = await db.insertEntries(env, items, { source, url: b.url || null, replaceUrl: Boolean(b.replaceUrl && b.url) });
+    return json({ ok: true, ...res });
+  }
+
+  if (idMatch && method === "PUT") {
+    const b = await request.json();
+    const row = await db.updateEntry(env, +idMatch[1], {
+      text: b.text,
+      expires_at: b.expires_at,
+      active: b.active,
+      url: b.url,
+    });
+    return row ? json({ ok: true, entry: row }) : json({ error: "Олдсонгүй" }, 404);
+  }
+
+  if (idMatch && method === "DELETE") {
+    const row = await db.deleteEntry(env, +idMatch[1]);
+    return row ? json({ ok: true }) : json({ error: "Олдсонгүй" }, 404);
+  }
+
+  if (path === "/extract" && method === "POST") {
+    return json(await extract(request, env, deps));
+  }
+
+  if (path === "/questions" && method === "GET") {
+    const status = ["unanswered", "resolved", "ignored", "answered"].includes(url.searchParams.get("status"))
+      ? url.searchParams.get("status")
+      : "unanswered";
+    return json({ questions: await db.listQuestions(env, status, 500) });
+  }
+
+  if (qMatch && method === "POST") {
+    const b = await request.json();
+    const id = +qMatch[1];
+    if (b.action === "answer") {
+      const answer = String(b.answer || "").trim();
+      if (!answer) return json({ error: "Хариултаа бичнэ үү." }, 400);
+      const q = await db.setQuestionStatus(env, id, "resolved");
+      if (!q) return json({ error: "Олдсонгүй" }, 404);
+      const res = await db.insertEntries(env, [{ text: `Асуулт: ${q.q.replace(/^[?？]+\s*/, "")}\nХариулт: ${answer}`, expires: b.expires }], {
+        source: "answer",
+      });
+      return json({ ok: true, ...res });
+    }
+    if (b.action === "ignore") {
+      const q = await db.setQuestionStatus(env, id, "ignored");
+      return q ? json({ ok: true }) : json({ error: "Олдсонгүй" }, 404);
+    }
+    return json({ error: "Буруу үйлдэл" }, 400);
+  }
+
+  if (path === "/stats" && method === "GET") {
+    const counts = await db.countEntries(env);
+    const rows = await db.allEntries(env);
+    const bySource = {};
+    for (const r of rows) bySource[r.source] = (bySource[r.source] || 0) + 1;
+    const today = db.todayUB();
+    const expired = rows.filter((r) => r.active && r.expires_at && r.expires_at < today).length;
+    const inactive = rows.filter((r) => !r.active).length;
+    return json({ counts, bySource, expired, inactive, days: await db.questionStats(env, 14) });
+  }
+
+  if (path === "/ask" && method === "POST") {
+    const b = await request.json();
+    const q = String(b.q || "").trim().slice(0, 600);
+    if (!q) return json({ error: "Асуултаа бичнэ үү." }, 400);
+    const kb = await deps.loadKb(env);
+    if (!kb.entries.length) return json({ answer: "Мэдээллийн сан хоосон байна.", used: 0, total: 0 });
+    const ctx = deps.selectContext(kb, q);
+    const used = (ctx.match(/\n---\n/g) || []).length;
+    let answer = await deps.askGemini(env, ctx, q, "Админ (туршилт)");
+    const noinfo = /^\s*\[NOINFO\]/i.test(answer);
+    answer = answer.replace(/^\s*\[NOINFO\]\s*/i, "");
+    return json({ answer, noinfo, used, total: kb.entries.length });
+  }
+
+  if (path === "/report" && method === "POST") {
+    const sent = await deps.sendDailyReport(env, false, String(session.u));
+    return json({ ok: true, sent });
+  }
+
+  if (path === "/logout-all" && method === "POST") {
+    const v = Number((await db.getMeta(env, "admin_epoch")) || "0") + 1;
+    await db.setMeta(env, "admin_epoch", v);
+    return json({ ok: true });
+  }
+
+  return json({ error: "Олдсонгүй" }, 404);
+}
+
+// ---------------- AI-аар мэдээлэл гаргах (урьдчилан харах) ----------------
+async function extract(request, env, deps) {
+  const type = request.headers.get("content-type") || "";
+  let text = "";
+  let url = "";
+  let file = null;
+  let doc = null;
+  let source = "manual";
+  let useAi = true;
+
+  if (type.includes("multipart/form-data")) {
+    const form = await request.formData();
+    text = String(form.get("text") || "").trim();
+    const f = form.get("file");
+    if (f && typeof f === "object" && f.size) {
+      if (f.size > deps.MAX_FILE_BYTES) throw new Error(`Файл хэт том байна (${deps.MAX_FILE_BYTES / 1e6}MB хүртэл).`);
+      source = "file";
+      const name = f.name || "file";
+      const ext = (name.match(/\.([a-z0-9]+)$/i)?.[1] || "").toLowerCase();
+      const mime = f.type || "";
+      const buf = await f.arrayBuffer();
+      if (/^image\//.test(mime) || mime === "application/pdf" || ext === "pdf" || ["jpg", "jpeg", "png", "webp"].includes(ext)) {
+        const m = ext === "pdf" ? "application/pdf" : mime || `image/${ext === "jpg" ? "jpeg" : ext}`;
+        file = await deps.uploadToGemini(env, buf, m);
+      } else if (ext === "xlsx") {
+        doc = { name, text: await deps.xlsxToText(buf) };
+      } else if (ext === "docx") {
+        doc = { name, text: await deps.docxToText(buf) };
+      } else if (["csv", "txt", "tsv", "md"].includes(ext) || /^text\//.test(mime)) {
+        doc = { name, text: new TextDecoder().decode(buf).replace(/^﻿/, "") };
+      } else {
+        throw new Error("Энэ төрлийн файлыг уншиж чадахгүй. Зураг, PDF, Excel (.xlsx), Word (.docx), CSV, TXT илгээнэ үү.");
+      }
+      if (doc && doc.text.length > deps.MAX_DOC_CHARS) doc.text = doc.text.slice(0, deps.MAX_DOC_CHARS);
+      if (doc && !doc.text.trim()) throw new Error("Файл хоосон байна.");
+    }
+  } else {
+    const b = await request.json();
+    text = String(b.text || "").trim();
+    url = String(b.url || "").trim();
+    useAi = b.ai !== false;
+  }
+
+  if (url) {
+    if (!/^https?:\/\//i.test(url)) throw new Error("Холбоос https:// -ээр эхлэх ёстой.");
+    source = "site";
+    const page = await deps.fetchPage(env, url);
+    if (page.file) file = page.file;
+    else doc = { name: page.title || url, text: page.text };
+  }
+
+  if (!file && !doc && !text) throw new Error("Текст, файл эсвэл холбоос оруулна уу.");
+  if (!file && !doc && !useAi) return { items: [{ text, expires: null }], source, url: url || null };
+
+  const items = await deps.extractEntries(env, text, file, doc);
+  return { items, source, url: url || null };
+}

@@ -1,0 +1,323 @@
+/**
+ * Мэдээллийн сан – Cloudflare D1 (SQLite).
+ *
+ * entries   – ботын хариулахдаа ашиглах мэдээлэл
+ * questions – ирсэн асуултууд (статистик, хариулж чадаагүй асуултын жагсаалт)
+ * meta      – тохиргоо, хувилбарын тоолуур гэх мэт
+ */
+
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    text TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'manual',
+    url TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    expires_at TEXT,
+    active INTEGER NOT NULL DEFAULT 1
+  )`,
+  `CREATE TABLE IF NOT EXISTS questions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    q TEXT NOT NULL,
+    who TEXT,
+    chat TEXT,
+    at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'answered'
+  )`,
+  `CREATE INDEX IF NOT EXISTS questions_status_at ON questions(status, at)`,
+  `CREATE INDEX IF NOT EXISTS questions_at ON questions(at)`,
+  `CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)`,
+];
+
+export const SOURCES = {
+  manual: "Гараар",
+  channel: "Суваг",
+  site: "Сайт",
+  file: "Файл",
+  answer: "Асуултын хариулт",
+  import: "Хуучин сан",
+};
+
+let schemaReady = false;
+
+export function hasDb(env) {
+  return Boolean(env.DB);
+}
+
+export async function ensureSchema(env) {
+  if (schemaReady) return;
+  await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)));
+  schemaReady = true;
+}
+
+export function nowUB() {
+  return new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
+}
+
+export function todayUB() {
+  return nowUB().slice(0, 10);
+}
+
+// ---------------- meta ----------------
+export async function getMeta(env, k) {
+  const r = await env.DB.prepare("SELECT v FROM meta WHERE k = ?").bind(k).first();
+  return r ? r.v : null;
+}
+
+export async function setMeta(env, k, v) {
+  await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(k, String(v)).run();
+}
+
+async function bumpVersion(env) {
+  await env.DB.prepare(
+    "INSERT INTO meta (k, v) VALUES ('version', '1') ON CONFLICT(k) DO UPDATE SET v = CAST(CAST(v AS INTEGER) + 1 AS TEXT)",
+  ).run();
+  cache = { version: null, at: 0, rows: null };
+}
+
+// ---------------- entries ----------------
+let cache = { version: null, at: 0, rows: null };
+const CACHE_FRESH_MS = 10_000;
+
+/** Хариултад ашиглах идэвхтэй, хугацаа нь дуусаагүй мэдээллүүд (кэштэй). */
+export async function activeEntries(env) {
+  await ensureSchema(env);
+  if (cache.rows && Date.now() - cache.at < CACHE_FRESH_MS) return cache;
+  const version = (await getMeta(env, "version")) || "0";
+  if (cache.rows && cache.version === version) {
+    cache.at = Date.now();
+    return cache;
+  }
+  const today = todayUB();
+  const { results } = await env.DB.prepare(
+    "SELECT id, text, url, created_at, expires_at FROM entries WHERE active = 1 AND (expires_at IS NULL OR expires_at = '' OR expires_at >= ?) ORDER BY id",
+  )
+    .bind(today)
+    .all();
+  cache = { version, at: Date.now(), rows: results };
+  return cache;
+}
+
+export async function allEntries(env) {
+  await ensureSchema(env);
+  const { results } = await env.DB.prepare(
+    "SELECT id, text, source, url, created_at, updated_at, expires_at, active FROM entries ORDER BY id DESC",
+  ).all();
+  return results;
+}
+
+export async function countEntries(env) {
+  await ensureSchema(env);
+  const r = await env.DB.prepare(
+    "SELECT COUNT(*) AS n, SUM(CASE WHEN active = 1 AND (expires_at IS NULL OR expires_at = '' OR expires_at >= ?) THEN 1 ELSE 0 END) AS live FROM entries",
+  )
+    .bind(todayUB())
+    .first();
+  return { total: r?.n || 0, live: r?.live || 0 };
+}
+
+export async function getEntry(env, id) {
+  await ensureSchema(env);
+  return env.DB.prepare("SELECT * FROM entries WHERE id = ?").bind(id).first();
+}
+
+/** items: [{text, expires}] – оруулсан мөрүүдийн id-г буцаана. */
+export async function insertEntries(env, items, { source = "manual", url = null, replaceUrl = false } = {}) {
+  await ensureSchema(env);
+  const now = nowUB();
+  const stmts = [];
+  if (replaceUrl && url) stmts.push(env.DB.prepare("DELETE FROM entries WHERE url = ?").bind(url));
+  for (const it of items) {
+    stmts.push(
+      env.DB.prepare(
+        "INSERT INTO entries (text, source, url, created_at, updated_at, expires_at, active) VALUES (?, ?, ?, ?, ?, ?, 1) RETURNING id",
+      ).bind(cleanText(it.text), source, url, now, now, normDate(it.expires)),
+    );
+  }
+  const res = await env.DB.batch(stmts);
+  const removed = replaceUrl && url ? res[0].meta?.changes || 0 : 0;
+  const ids = res.slice(replaceUrl && url ? 1 : 0).map((r) => r.results?.[0]?.id);
+  await bumpVersion(env);
+  return { ids, removed };
+}
+
+export async function updateEntry(env, id, { text, expires_at, active, url }) {
+  await ensureSchema(env);
+  const cur = await getEntry(env, id);
+  if (!cur) return null;
+  await env.DB.prepare("UPDATE entries SET text = ?, expires_at = ?, active = ?, url = ?, updated_at = ? WHERE id = ?")
+    .bind(
+      text !== undefined ? cleanText(text) : cur.text,
+      expires_at !== undefined ? normDate(expires_at) : cur.expires_at,
+      active !== undefined ? (active ? 1 : 0) : cur.active,
+      url !== undefined ? url || null : cur.url,
+      nowUB(),
+      id,
+    )
+    .run();
+  await bumpVersion(env);
+  return getEntry(env, id);
+}
+
+export async function deleteEntry(env, id) {
+  await ensureSchema(env);
+  const cur = await getEntry(env, id);
+  if (!cur) return null;
+  await env.DB.prepare("DELETE FROM entries WHERE id = ?").bind(id).run();
+  await bumpVersion(env);
+  return cur;
+}
+
+export async function hasUrl(env, url) {
+  await ensureSchema(env);
+  return Boolean(await env.DB.prepare("SELECT 1 AS x FROM entries WHERE url = ? LIMIT 1").bind(url).first());
+}
+
+// ---------------- questions ----------------
+export async function logQuestion(env, { q, who, chat, status }) {
+  await ensureSchema(env);
+  await env.DB.prepare("INSERT INTO questions (q, who, chat, at, status) VALUES (?, ?, ?, ?, ?)")
+    .bind(String(q).slice(0, 500), who || null, chat ? String(chat) : null, nowUB(), status)
+    .run();
+}
+
+export async function listQuestions(env, status = "unanswered", limit = 300) {
+  await ensureSchema(env);
+  const { results } = await env.DB.prepare("SELECT id, q, who, at, status FROM questions WHERE status = ? ORDER BY id DESC LIMIT ?")
+    .bind(status, limit)
+    .all();
+  return results;
+}
+
+export async function setQuestionStatus(env, id, status) {
+  await ensureSchema(env);
+  const q = await env.DB.prepare("SELECT * FROM questions WHERE id = ?").bind(id).first();
+  if (!q) return null;
+  // Ижил асуултууд (жижиг үсгээр) бүгдийг хамт шийдвэрлэнэ
+  await env.DB.prepare("UPDATE questions SET status = ? WHERE status = 'unanswered' AND lower(q) = lower(?)").bind(status, q.q).run();
+  await env.DB.prepare("UPDATE questions SET status = ? WHERE id = ?").bind(status, id).run();
+  return q;
+}
+
+export async function questionStats(env, days = 14) {
+  await ensureSchema(env);
+  const since = new Date(Date.now() + 8 * 3600_000 - (days - 1) * 86400_000).toISOString().slice(0, 10);
+  const { results } = await env.DB.prepare(
+    "SELECT substr(at, 1, 10) AS day, SUM(CASE WHEN status = 'answered' THEN 1 ELSE 0 END) AS answered, SUM(CASE WHEN status <> 'answered' THEN 1 ELSE 0 END) AS unanswered FROM questions WHERE at >= ? GROUP BY day ORDER BY day",
+  )
+    .bind(since)
+    .all();
+  return results;
+}
+
+/** Өмнөх тайлангаас хойшхи өгөгдөл (id-гаар тооцно). */
+export async function reportData(env) {
+  await ensureSchema(env);
+  const qid = Number((await getMeta(env, "report_qid")) || 0);
+  const eid = Number((await getMeta(env, "report_eid")) || 0);
+  const un = await env.DB.prepare(
+    "SELECT MAX(q) AS q, COUNT(*) AS n FROM questions WHERE status = 'unanswered' AND id > ? GROUP BY lower(q) ORDER BY n DESC, MAX(id) DESC LIMIT 40",
+  )
+    .bind(qid)
+    .all();
+  const tot = await env.DB.prepare(
+    "SELECT COUNT(*) AS n, SUM(CASE WHEN status = 'unanswered' THEN 1 ELSE 0 END) AS un, MAX(id) AS maxq FROM questions WHERE id > ?",
+  )
+    .bind(qid)
+    .first();
+  const ch = await env.DB.prepare("SELECT COUNT(*) AS n, COUNT(DISTINCT url) AS posts FROM entries WHERE source = 'channel' AND id > ?")
+    .bind(eid)
+    .first();
+  const maxE = await env.DB.prepare("SELECT MAX(id) AS m FROM entries").first();
+  return {
+    unanswered: un.results,
+    total: tot?.n || 0,
+    unansweredTotal: tot?.un || 0,
+    channelEntries: ch?.n || 0,
+    channelPosts: ch?.posts || 0,
+    marks: { qid: Math.max(qid, tot?.maxq || 0), eid: Math.max(eid, maxE?.m || 0) },
+  };
+}
+
+export async function markReported(env, marks) {
+  await setMeta(env, "report_qid", marks.qid);
+  await setMeta(env, "report_eid", marks.eid);
+  await setMeta(env, "last_report", nowUB());
+}
+
+/** Хугацаа нь дууссан асуултын бүртгэлийг цэвэрлэнэ (90 хоногоос хуучин). */
+export async function pruneQuestions(env) {
+  const before = new Date(Date.now() + 8 * 3600_000 - 90 * 86400_000).toISOString().slice(0, 10);
+  await env.DB.prepare("DELETE FROM questions WHERE at < ?").bind(before).run();
+}
+
+// ---------------- туслах ----------------
+export function cleanText(t) {
+  return String(t ?? "")
+    .replace(/\r\n/g, "\n")
+    .replace(/^[ \t]*-{3,}[ \t]*$/gm, "—")
+    .trim();
+}
+
+/** "2026-12-31", "2026.12.31", "2026/12/31" → "2026-12-31". Бусад нь null. */
+export function normDate(d) {
+  const m = String(d ?? "").match(/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/);
+  if (!m) return null;
+  const s = `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+  return Number.isNaN(Date.parse(s)) ? null : s;
+}
+
+/** Хуучин knowledge.md-ийн нэг мэдээллийг задлах: "📅 огноо\nтекст\n🔗 холбоос" */
+export function parseLegacyEntry(e) {
+  const lines = e.split("\n");
+  let created = null;
+  let url = null;
+  if (/^📅\s*\d{4}-\d{2}-\d{2}/.test(lines[0])) created = lines.shift().replace(/^📅\s*/, "").trim();
+  if (lines.length && /^🔗\s*https?:\/\//.test(lines.at(-1))) url = lines.pop().replace(/^🔗\s*/, "").trim();
+  const source = url ? (/^https:\/\/t\.me\//.test(url) ? "channel" : "site") : "import";
+  return { text: lines.join("\n").trim(), created: created || todayUB(), url, source };
+}
+
+/** Хуучин санг (GitHub) D1 руу нэг удаа шилжүүлнэ. */
+export async function migrateLegacy(env, legacyEntries, legacyUnanswered = []) {
+  await ensureSchema(env);
+  if (await getMeta(env, "migrated")) return { skipped: true };
+  const existing = await env.DB.prepare("SELECT COUNT(*) AS n FROM entries").first();
+  const stmts = [];
+  if (!existing?.n) {
+    for (const raw of legacyEntries) {
+      const e = parseLegacyEntry(raw);
+      if (!e.text) continue;
+      const ts = `${e.created} 00:00`;
+      stmts.push(
+        env.DB.prepare("INSERT INTO entries (text, source, url, created_at, updated_at, active) VALUES (?, ?, ?, ?, ?, 1)").bind(
+          cleanText(e.text),
+          e.source,
+          e.url,
+          ts,
+          ts,
+        ),
+      );
+    }
+    for (const u of legacyUnanswered) {
+      stmts.push(env.DB.prepare("INSERT INTO questions (q, who, at, status) VALUES (?, ?, ?, 'unanswered')").bind(u.q, u.who || null, u.at || nowUB()));
+    }
+  }
+  stmts.push(env.DB.prepare("INSERT INTO meta (k, v) VALUES ('migrated', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(nowUB()));
+  // D1 batch-ийн хэмжээг хязгаарлаж хэсэгчлэн илгээнэ
+  for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
+  await bumpVersion(env);
+  return { imported: existing?.n ? 0 : stmts.length - 1 };
+}
+
+/** Нөөцлөхөд: бүх мэдээллийг knowledge.md хэлбэрээр. */
+export async function exportMarkdown(env, header) {
+  const rows = (await allEntries(env)).reverse();
+  const parts = rows.map((r) => {
+    const lines = [`📅 ${r.created_at.slice(0, 10)} · #${r.id}${r.expires_at ? ` · ⏳ ${r.expires_at}` : ""}${r.active ? "" : " · (идэвхгүй)"}`, r.text];
+    if (r.url) lines.push(`🔗 ${r.url}`);
+    return "\n---\n" + lines.join("\n");
+  });
+  return header.trim() + "\n" + parts.join("") + "\n";
+}
