@@ -43,7 +43,8 @@ const SEP = "\n---\n";
 const MAX_EXTRACT = 60; // нэг удаад AI-аар гаргах мэдээллийн дээд тоо
 const MAX_PHOTO_BYTES = 1_500_000;
 const MAX_FILE_BYTES = 4_000_000;
-const MAX_DOC_CHARS = 60_000; // Excel/Word-оос AI руу илгээх текстийн дээд урт
+const MAX_DOC_CHARS = 60_000;
+const MAX_PAGE_BYTES = 1_500_000; // сайтын HTML-ийн дээд хэмжээ // Excel/Word-оос AI руу илгээх текстийн дээд урт
 const FULL_KB_CHARS = 15_000; // сан үүнээс бага бол бүтнээр нь илгээнэ
 const CONTEXT_CHARS = 12_000; // том сангаас асуултад хамааралтайг сонгох хэмжээ
 const INBOX_PATH = "data/inbox.json"; // хариулж чадаагүй асуулт, 👎 үнэлгээ, сувгаас нэмсэн мэдээлэл
@@ -299,6 +300,7 @@ async function handleCommand(msg, text, env, isAdmin, me) {
     const admin =
       "\n\n👑 Админ командууд (энэ хувийн чатад):\n" +
       "• Текст, зураг, PDF, Excel, Word, CSV илгээвэл AI уншаад сэдэв тус бүрээр нь тусдаа мэдээлэл болгон хадгална\n" +
+      "• Сайтын холбоос илгээвэл тэр хуудсыг уншиж мэдээлэл болгон хадгална (дахин илгээвэл шинэчилнэ)\n" +
       "• \"!\"-ээр эхэлсэн текстийг AI-гүйгээр яг байгаагаар нь хадгална\n" +
       "• /list – хадгалсан мэдээллийн жагсаалт\n" +
       "• /del 3 – 3 дугаар мэдээллийг устгах\n" +
@@ -352,6 +354,13 @@ async function addEntry(msg, text, env) {
   let items;
   let note = "";
 
+  // Холбоос илгээвэл сайтыг уншиж мэдээлэл гаргана ("!"-ээр эхэлбэл текстээр нь хадгална)
+  if (!media && !text.startsWith("!")) {
+    const urls = findUrls(msg, text);
+    const comment = urls.reduce((t, u) => t.split(u).join(" "), text).replace(/\s+/g, " ").trim();
+    if (urls.length && comment.length <= 80) return addFromUrls(msg, urls.slice(0, 3), comment, env);
+  }
+
   if (!media && text.startsWith("!")) {
     // "!"-ээр эхэлсэн текстийг AI-гүйгээр яг байгаагаар нь хадгална
     items = [text.replace(/^!+\s*/, "")].filter(Boolean);
@@ -403,6 +412,99 @@ async function addEntry(msg, text, env) {
     note +
     `\n\nБуруу байвал /del ДУГААР гэж устгаарай.`;
   return send(env, msg, truncate(reply, MAX_TG_TEXT));
+}
+
+// ---------------- Сайтаас мэдээлэл авах ----------------
+function findUrls(msg, text) {
+  const set = new Set((text.match(/https?:\/\/[^\s<>"'«»]+/g) || []).map((u) => u.replace(/[).,;!?]+$/, "")));
+  for (const e of msg.entities || []) if (e.type === "text_link" && /^https?:/.test(e.url)) set.add(e.url);
+  return [...set];
+}
+
+async function addFromUrls(msg, urls, comment, env) {
+  await tg(env, "sendChatAction", { chat_id: msg.chat.id, action: "typing" });
+  const date = todayUB();
+  const report = [];
+  const added = [];
+  for (const url of urls) {
+    let items;
+    try {
+      const page = await fetchPage(env, url);
+      items = await extractEntries(env, comment, page.file, page.text ? { name: page.title || url, text: page.text } : null);
+    } catch (e) {
+      report.push(`⚠️ ${url}\n${truncate(String(e?.message || e), 200)}`);
+      continue;
+    }
+    if (!items.length) {
+      report.push(`🤔 ${url}\nХэрэгтэй мэдээлэл олдсонгүй.`);
+      continue;
+    }
+    let replaced = 0;
+    const result = await updateKnowledge(env, (entries) => {
+      // Энэ холбоосоос өмнө нэмсэн мэдээллийг шинэчилнэ
+      const kept = entries.filter((e) => !e.endsWith(`🔗 ${url}`));
+      replaced = entries.length - kept.length;
+      for (const it of items) kept.push(`📅 ${date}\n${it.replace(/^[ \t]*-{3,}[ \t]*$/gm, "—")}\n🔗 ${url}`);
+      return { entries: kept, message: `Сайтаас ${items.length} мэдээлэл нэмэв (${new URL(url).hostname})` };
+    });
+    const first = result.entries.length - items.length + 1;
+    added.push(...items.map((it, i) => `#${first + i} ${truncate(it.replace(/\n+/g, " "), 160)}`));
+    report.push(`✅ ${url}\n${items.length} мэдээлэл хадгаллаа${replaced ? ` (өмнөх ${replaced} мэдээллийг шинэчилэв)` : ""}.`);
+  }
+  const text =
+    report.join("\n\n") +
+    (added.length ? `\n\n${added.join("\n\n")}\n\nБуруу байвал /del ДУГААР гэж устгаарай.` : "") +
+    `\n\n(Холбоосыг сайт уншилгүй текстээр нь хадгалах бол "!"-ээр эхлүүлж бичнэ үү.)`;
+  return send(env, msg, truncate(text, MAX_TG_TEXT));
+}
+
+/** Сайтыг татаж текст болгоно. PDF, зураг бол Gemini руу файлаар нь өгнө. */
+async function fetchPage(env, url) {
+  let r;
+  try {
+    r = await fetch(url, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; ArdQABot/1.0)", Accept: "text/html,application/xhtml+xml,application/pdf,*/*" },
+      redirect: "follow",
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (e) {
+    throw new Error(`Сайт руу хандаж чадсангүй (${e?.name === "TimeoutError" ? "хэт удаан" : "холболтын алдаа"}).`);
+  }
+  if (!r.ok) throw new Error(`Сайт ${r.status} алдаа буцаалаа${r.status === 403 ? " (ботыг хаасан байж магадгүй)" : ""}.`);
+  const type = (r.headers.get("content-type") || "").toLowerCase();
+  const len = +(r.headers.get("content-length") || 0);
+  if (len > MAX_PAGE_BYTES) throw new Error("Хуудас хэт том байна.");
+  if (type.includes("application/pdf") || type.startsWith("image/")) {
+    const buf = await r.arrayBuffer();
+    if (buf.byteLength > MAX_FILE_BYTES) throw new Error("Файл хэт том байна (4MB хүртэл).");
+    return { file: await uploadToGemini(env, buf, type.split(";")[0].trim()) };
+  }
+  if (!/text\/html|xhtml|text\/plain/.test(type)) throw new Error(`Энэ төрлийн агуулгыг уншиж чадахгүй (${type || "тодорхойгүй"}).`);
+  let html = await r.text();
+  if (html.length > MAX_PAGE_BYTES) html = html.slice(0, MAX_PAGE_BYTES);
+  const { title, text } = type.includes("text/plain") ? { title: "", text: html } : htmlToText(html);
+  if (text.length < 150) {
+    throw new Error("Хуудсаас бараг текст олдсонгүй. JavaScript-ээр ачаалагддаг эсвэл нэвтрэх шаардлагатай сайт байж магадгүй. Агуулгыг нь хуулж текстээр, эсвэл дэлгэцийн зургаар илгээнэ үү.");
+  }
+  return { title, text: text.length > MAX_DOC_CHARS ? text.slice(0, MAX_DOC_CHARS) : text };
+}
+
+function htmlToText(html) {
+  const title = xmlText((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "").trim()).replace(/\s+/g, " ");
+  const desc = html.match(/<meta[^>]+name=["']description["'][^>]*content=["']([^"']*)["']/i)?.[1] || "";
+  let body = html
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(script|style|noscript|svg|iframe|template|head|nav|footer|form)\b[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<\/(td|th)>/gi, " | ")
+    .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/article|\/table|\/ul|\/ol|hr)\b[^>]*>/gi, "\n")
+    .replace(/<li\b[^>]*>/gi, "\n• ")
+    .replace(/<[^>]+>/g, " ");
+  body = xmlText(body.replace(/&nbsp;/g, " "))
+    .replace(/[ \t\u00a0]+/g, " ")
+    .replace(/ ?\n ?/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return { title, text: (desc ? xmlText(desc) + "\n\n" : "") + body };
 }
 
 const EXTRACT_PROMPT = `Чи Telegram группийн мэдээллийн санг бүрдүүлэгч туслах.
@@ -1196,4 +1298,4 @@ function nowUB() {
 }
 
 // Тестэд зориулсан
-export const _test = { selectContext, stems, xlsxToText, docxToText, parseKnowledge, buildKnowledge, b64encode, b64decode, stripMention, isMentioned };
+export const _test = { htmlToText, findUrls, selectContext, stems, xlsxToText, docxToText, parseKnowledge, buildKnowledge, b64encode, b64decode, stripMention, isMentioned };
