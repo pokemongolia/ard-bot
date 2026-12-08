@@ -260,6 +260,16 @@ async function handleUpdate(update, env) {
   // Групп: ботыг tag хийсэн, ботын мессежид reply хийсэн, эсвэл "?"-ээр эхэлсэн үед хариулна
   if (!text) return note("алгаслаа: группийн файл");
   const mentioned = isMentioned(msg, me);
+
+  // Хэн нэгний асуулт дээр reply хийж зөвхөн "?" (эсвэл @бот) гэж бичвэл тэр асуултад хариулна
+  const target = msg.reply_to_message;
+  const onlyTrigger = /^[?？]+$/.test(text) || (mentioned && !stripMention(text, me.username).replace(/^[?？]+/, "").trim());
+  if (onlyTrigger && target && target.from?.id !== me.id) {
+    const q = stripMention(String(target.text || target.caption || "").trim(), me.username).replace(/^[?？]+\s*/, "");
+    if (!q) return note("алгаслаа: reply хийсэн мессеж текстгүй");
+    note("групп асуулт: ? reply");
+    return answer(msg, q, env, target);
+  }
   const repliedToBot = msg.reply_to_message?.from?.id === me.id;
   const triggered = /^[?？]+\s*\S/.test(text);
   if (!mentioned && !repliedToBot && !triggered) return note("алгаслаа: tag, ?, reply алга");
@@ -267,7 +277,10 @@ async function handleUpdate(update, env) {
 
   const question = stripMention(text, me.username).replace(/^[?？]+\s*/, "");
   if (question.startsWith("/")) return handleCommand(msg, question, env, false, me);
-  if (!question) return send(env, msg, "Сайн байна уу! Асуултаа намайг tag хийгээд бичээрэй 🙂");
+  if (!question) {
+    if (!mentioned) return note("алгаслаа: хоосон асуулт");
+    return send(env, msg, "Сайн байна уу! Асуултаа намайг tag хийгээд бичээрэй 🙂");
+  }
   return answer(msg, question, env);
 }
 
@@ -280,7 +293,8 @@ async function handleCommand(msg, text, env, isAdmin, me) {
     const base =
       `Сайн байна уу! Би асуултад хариулдаг бот.\n\n` +
       `Группт асуултынхаа өмнө "?" тавиад бичээрэй. Жишээ нь:\n? ногдол ашиг хэзээ өгөх вэ\n\n` +
-      `Эсвэл намайг @${me.username} гэж tag хийж болно.\n\n` +
+      `Эсвэл намайг @${me.username} гэж tag хийж болно.\n` +
+      `Хэн нэгний асуулт дээр reply хийгээд "?" гэж бичвэл тэр асуултад хариулна.\n\n` +
       `Таны Telegram ID: ${msg.from.id}`;
     const admin =
       "\n\n👑 Админ командууд (энэ хувийн чатад):\n" +
@@ -678,7 +692,8 @@ async function uploadToGemini(env, buf, mime) {
   return { mime, uri: file.uri };
 }
 
-async function answer(msg, question, env) {
+/** target: өөр хүний асуултад reply хийж "?" гэсэн бол тэр асуулт (хариуг тэр мессеж рүү илгээнэ) */
+async function answer(msg, question, env, target = null) {
   const now = Date.now();
   const key = String(msg.sender_chat?.id ?? msg.from.id);
   if (now - (lastAsk.get(key) || 0) < USER_COOLDOWN_MS) return note("алгаслаа: 8 сек хүлээлт");
@@ -687,11 +702,12 @@ async function answer(msg, question, env) {
 
   await tg(env, "sendChatAction", { chat_id: msg.chat.id, action: "typing" });
   const kbData = await loadKnowledge(env);
-  if (!kbData.entries.length) return send(env, msg, "Одоогоор мэдээллийн сан хоосон байна. Админ мэдээлэл нэмсний дараа асуугаарай.");
+  if (!kbData.entries.length) return send(env, target ? { chat: msg.chat, message_id: target.message_id } : msg, "Одоогоор мэдээллийн сан хоосон байна. Админ мэдээлэл нэмсний дараа асуугаарай.");
 
   let reply;
   let answered = false;
-  const who = msg.sender_chat ? "Админ" : msg.from.first_name || "";
+  const who = target ? target.from?.first_name || "" : msg.sender_chat ? "Админ" : msg.from.first_name || "";
+  const replyTo = target ? { chat: msg.chat, message_id: target.message_id } : msg;
   try {
     reply = await askGemini(env, selectContext(kbData, question), truncate(question, MAX_QUESTION), who);
     if (/^\s*\[NOINFO\]/i.test(reply)) {
@@ -719,7 +735,7 @@ async function answer(msg, question, env) {
     }
   }
   // 👍/👎 товч унтраалттай. Буцааж асаах бол FEEDBACK_BUTTONS = true болгоно.
-  return send(env, msg, truncate(reply, MAX_TG_TEXT), true, answered && FEEDBACK_BUTTONS ? FEEDBACK_MARKUP : undefined);
+  return send(env, replyTo, truncate(reply, MAX_TG_TEXT), true, answered && FEEDBACK_BUTTONS ? FEEDBACK_MARKUP : undefined);
 }
 
 const FEEDBACK_BUTTONS = false;
