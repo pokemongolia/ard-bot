@@ -721,12 +721,15 @@ async function answer(msg, question, env, target = null) {
     console.error("gemini error:", err);
     note(`Gemini алдаа: ${truncate(err, 200)}`);
     const quota = /\b429\b|quota|exhausted/i.test(err);
+    const busy = !quota && /\b503\b|overloaded|high demand|UNAVAILABLE/i.test(err);
     reply = quota
       ? "Уучлаарай, өнөөдрийн асуултын хязгаар дүүрсэн байна. Улаанбаатарын цагаар 16:00-аас хойш дахин асуугаарай 🙏"
-      : "Уучлаарай, яг одоо хариулж чадсангүй. Түр хүлээгээд дахин асуугаарай.";
-    // Админд 30 минутад нэгээс илүүгүй мэдэгдэнэ
+      : busy
+        ? "Уучлаарай, AI үйлчилгээ яг одоо ачаалалтай байна. Хэдэн минутын дараа дахин асуугаарай 🙏"
+        : "Уучлаарай, яг одоо хариулж чадсангүй. Түр хүлээгээд дахин асуугаарай.";
+    // Админд 30 минутад нэгээс илүүгүй мэдэгдэнэ. Google-ийн түр ачааллын (503) талаар мэдэгдэхгүй.
     const admin = adminIds(env)[0];
-    if (admin && Date.now() - lastGeminiAlert > 30 * 60_000) {
+    if (admin && !busy && Date.now() - lastGeminiAlert > 30 * 60_000) {
       lastGeminiAlert = Date.now();
       await tg(env, "sendMessage", {
         chat_id: admin,
@@ -954,7 +957,18 @@ async function askGemini(env, kb, question, name) {
   return out.replace(/\*\*(.+?)\*\*/g, "$1");
 }
 
-async function callGemini(env, { system, parts, generationConfig, models: preferred = ANSWER_MODELS }) {
+async function callGemini(env, opts) {
+  try {
+    return await callGeminiOnce(env, opts);
+  } catch (e) {
+    // Бүх загвар "ачаалалтай" (503) гэвэл түр хүлээгээд нэг удаа дахин оролдоно
+    if (!/\b503\b|overloaded|high demand|UNAVAILABLE/i.test(String(e?.message))) throw e;
+    await new Promise((r) => setTimeout(r, 3000));
+    return callGeminiOnce(env, { ...opts, models: (opts.models || ANSWER_MODELS).slice(0, 2) });
+  }
+}
+
+async function callGeminiOnce(env, { system, parts, generationConfig, models: preferred = ANSWER_MODELS }) {
   const models = env.GEMINI_MODEL ? [env.GEMINI_MODEL] : preferred;
   let lastErr;
   const errs = [];
