@@ -288,7 +288,7 @@ async function handleCommand(msg, text, env, isAdmin, me) {
       "• \"!\"-ээр эхэлсэн текстийг AI-гүйгээр яг байгаагаар нь хадгална\n" +
       "• /list – хадгалсан мэдээллийн жагсаалт\n" +
       "• /del 3 – 3 дугаар мэдээллийг устгах\n" +
-      "• /report – хариулж чадаагүй асуулт, 👎 үнэлгээний тайлан (өдөр бүр 21:00-д автоматаар ирнэ)";
+      "• /report – хариулж чадаагүй асуултын тайлан (өдөр бүр 21:00-д автоматаар ирнэ)";
     return send(env, msg, base + (isAdmin ? admin : ""));
   }
 
@@ -718,9 +718,11 @@ async function answer(msg, question, env) {
       });
     }
   }
-  return send(env, msg, truncate(reply, MAX_TG_TEXT), true, answered ? FEEDBACK_MARKUP : undefined);
+  // 👍/👎 товч унтраалттай. Буцааж асаах бол FEEDBACK_BUTTONS = true болгоно.
+  return send(env, msg, truncate(reply, MAX_TG_TEXT), true, answered && FEEDBACK_BUTTONS ? FEEDBACK_MARKUP : undefined);
 }
 
+const FEEDBACK_BUTTONS = false;
 const FEEDBACK_MARKUP = {
   inline_keyboard: [[{ text: "👍", callback_data: "fb:1" }, { text: "👎", callback_data: "fb:0" }]],
 };
