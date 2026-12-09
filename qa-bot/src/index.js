@@ -1139,6 +1139,9 @@ async function callGeminiOnce(env, { system, parts, generationConfig, models: pr
       continue;
     }
     lastErr = new Error(`${model}: ${r.status} ${data.error?.message || ""}`);
+    if (/location is not supported/i.test(data.error?.message || "")) {
+      throw new Error("Gemini энэ бүсээс ажиллахгүй байна (User location is not supported). Cloudflare дээрх placement тохиргоог шалгана уу.");
+    }
     errs.push(truncate(lastErr.message, 160));
     console.warn(lastErr.message);
   }

@@ -4,6 +4,8 @@
   "main": "src/index.js",
   "compatibility_date": "2026-11-01",
   "observability": { "enabled": true },
+  // Gemini API зарим бүсэд (жишээ нь Хонконг) ажилладаггүй тул ботыг Баруун Европт (D1-тэй ойр) ажиллуулна
+  "placement": { "region": "gcp:europe-west1" },
   // Өдөр бүр 13:00 UTC = 21:00 Улаанбаатар – админд тайлан илгээнэ
   "triggers": { "crons": ["0 13 * * *"] },
   // Мэдээллийн сан (Cloudflare D1, Western Europe)
