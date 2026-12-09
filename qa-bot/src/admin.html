@@ -4,222 +4,354 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<title>Ард бот · Удирдлага</title>
+<meta name="theme-color" content="#10162F">
+<title>Ард туслах · Удирдлага</title>
 <style>
+  @font-face { font-family: "Geologica"; src: url(/admin/fonts/geologica-cyr.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
+  @font-face { font-family: "Geologica"; src: url(/admin/fonts/geologica-cyrext.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F; }
+  @font-face { font-family: "Geologica"; src: url(/admin/fonts/geologica-lat.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+  @font-face { font-family: "Golos"; src: url(/admin/fonts/golos-cyr.woff2) format("woff2"); font-weight: 400 900; font-display: swap; unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
+  @font-face { font-family: "Golos"; src: url(/admin/fonts/golos-cyrext.woff2) format("woff2"); font-weight: 400 900; font-display: swap; unicode-range: U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F; }
+  @font-face { font-family: "Golos"; src: url(/admin/fonts/golos-lat.woff2) format("woff2"); font-weight: 400 900; font-display: swap; unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+
   :root {
-    --bg: #f5f6f8; --panel: #ffffff; --ink: #16181d; --muted: #667085; --line: #e4e7ec;
-    --accent: #1d4ed8; --accent-ink: #ffffff; --accent-soft: #e8efff;
-    --ok: #067647; --ok-soft: #e7f6ee; --warn: #b54708; --warn-soft: #fef3e2; --bad: #b42318; --bad-soft: #fdecea;
-    --radius: 12px; --shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
+    --ink: #10162F;          /* шөнийн тэнгэр – хажуу самбар */
+    --sky: #2D4BD8;          /* мөнх хөх тэнгэр – үндсэн өнгө */
+    --sky-soft: #E9EDFF;
+    --saffron: #E59A1A;      /* шар – хугацаа, анхаарал */
+    --saffron-soft: #FFF3DD;
+    --pasture: #1F8A5B;      /* бэлчээрийн ногоон – идэвхтэй */
+    --rust: #C23B2E;         /* устгах, алдаа */
+    --rust-soft: #FBE9E6;
+    --bg: #F3F5FA;
+    --paper: #FFFFFF;
+    --line: #E2E6F0;
+    --muted: #616A85;
+    --text: #10162F;
+    --side-text: #C9CFE6;
+    --display: "Geologica", "Golos", system-ui, sans-serif;
+    --body: "Golos", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #0f1115; --panel: #171a21; --ink: #e8eaee; --muted: #98a2b3; --line: #2a2f3a;
-      --accent: #6d9bff; --accent-ink: #0b1020; --accent-soft: #1b2540;
-      --ok: #47cd89; --ok-soft: #12291f; --warn: #fdb022; --warn-soft: #2e2311; --bad: #f97066; --bad-soft: #2f1515;
-      --shadow: none;
+      --sky: #7D95FF; --sky-soft: #1C2550; --saffron: #F5B95A; --saffron-soft: #33270F;
+      --pasture: #55C98F; --rust: #F27D70; --rust-soft: #331715;
+      --bg: #0B0F22; --paper: #131935; --line: #252D52; --muted: #97A0BF; --text: #E9ECF7;
+      --ink: #070A18;
     }
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 15.5px/1.55 var(--body); -webkit-font-smoothing: antialiased; }
   button, input, textarea, select { font: inherit; color: inherit; }
-  header { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line); }
-  .bar { max-width: 960px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 12px; }
-  .bar h1 { font-size: 17px; margin: 0; flex: 1; letter-spacing: -.01em; }
-  .bar h1 span { color: var(--muted); font-weight: 500; }
-  nav { max-width: 960px; margin: 0 auto; padding: 0 8px; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
-  nav button { border: 0; background: none; padding: 10px 12px; border-bottom: 2px solid transparent; color: var(--muted); cursor: pointer; white-space: nowrap; font-weight: 500; }
-  nav button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
-  nav .ic { margin-right: 6px; position: relative; }
-  a.btn { text-decoration: none; color: inherit; }
-  @media (max-width: 600px) {
-    nav { position: fixed; left: 0; right: 0; bottom: 0; max-width: none; padding: 0 0 env(safe-area-inset-bottom); background: var(--panel); border-top: 1px solid var(--line); z-index: 10; overflow: visible; }
-    nav button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 2px 6px; border-bottom: 0; border-top: 2px solid transparent; font-size: 11px; }
-    nav button[aria-selected="true"] { border-top-color: var(--accent); }
-    nav .ic { margin: 0; font-size: 19px; line-height: 1.2; }
-    nav .badge { position: absolute; top: -4px; left: 14px; margin: 0; font-size: 10.5px; min-width: 17px; line-height: 17px; padding: 0 4px; }
-    main { padding-bottom: 96px; }
-    #toast { bottom: 76px; }
-  }
-  .badge { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--bad); color: #fff; font-size: 12px; line-height: 20px; text-align: center; margin-left: 4px; }
-  main { max-width: 960px; margin: 0 auto; padding: 16px; padding-bottom: 80px; }
+  :focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+
+  /* ---------- Каркас ---------- */
+  .shell { display: grid; grid-template-columns: 248px 1fr; min-height: 100vh; }
+  aside.side { background: var(--ink); color: var(--side-text); display: flex; flex-direction: column; padding: 26px 18px 18px; position: sticky; top: 0; height: 100vh; }
+  .brand { font-family: var(--display); font-variation-settings: "SHRP" 100; color: #fff; font-size: 23px; font-weight: 700; line-height: 1.05; letter-spacing: -.01em; }
+  .brand small { display: block; font-family: var(--body); font-variation-settings: normal; font-size: 13px; font-weight: 500; color: var(--side-text); letter-spacing: 0; margin-top: 6px; }
+  .live { display: flex; align-items: center; gap: 8px; margin: 18px 0 26px; font-size: 13.5px; }
+  .live i { width: 8px; height: 8px; border-radius: 50%; background: #4ADE80; box-shadow: 0 0 0 4px rgba(74,222,128,.15); }
+  nav.tabs { display: grid; gap: 2px; }
+  nav.tabs button { display: flex; align-items: center; gap: 12px; border: 0; background: none; color: var(--side-text); text-align: left; padding: 10px 12px; border-radius: 10px; cursor: pointer; font-weight: 500; font-size: 15px; }
+  nav.tabs button:hover { background: rgba(255,255,255,.06); color: #fff; }
+  nav.tabs button[aria-selected="true"] { background: rgba(125,149,255,.16); color: #fff; }
+  nav.tabs svg { width: 19px; height: 19px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  nav.tabs .lb { flex: 1; }
+  .badge { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; background: var(--saffron); color: #1b1200; font-size: 12.5px; font-weight: 700; display: inline-grid; place-items: center; }
+  .badge[hidden] { display: none; }
+  .side-foot { margin-top: auto; font-size: 13px; display: grid; gap: 10px; }
+  .side-foot b { font-family: var(--display); color: #fff; font-size: 26px; font-weight: 600; display: block; line-height: 1.1; }
+  .side-foot a { color: var(--side-text); text-decoration: none; }
+  .side-foot a:hover { color: #fff; }
+  .topbar { display: none; }
+
+  main { padding: 34px 40px 80px; max-width: 980px; width: 100%; }
   section[hidden] { display: none; }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px; }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .grow { flex: 1; min-width: 180px; }
-  input[type=text], input[type=url], input[type=search], input[type=date], textarea, select {
-    width: 100%; border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 9px 11px; outline: none;
-  }
-  input:focus, textarea:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-  textarea { min-height: 110px; resize: vertical; }
-  .btn { border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 8px 14px; cursor: pointer; font-weight: 500; }
+  .head { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 22px; flex-wrap: wrap; }
+  .head h1 { font-family: var(--display); font-variation-settings: "SHRP" 60; font-weight: 650; font-size: 30px; line-height: 1.15; letter-spacing: -.015em; margin: 0; }
+  .head p { margin: 4px 0 0; color: var(--muted); max-width: 60ch; }
+  .head .grow { flex: 1; min-width: 240px; }
+
+  /* ---------- Элементүүд ---------- */
+  .field { width: 100%; border: 1px solid var(--line); background: var(--paper); border-radius: 12px; padding: 10px 13px; outline: none; transition: border-color .15s, box-shadow .15s; }
+  .field:focus { border-color: var(--sky); box-shadow: 0 0 0 4px var(--sky-soft); }
+  textarea.field { min-height: 120px; resize: vertical; line-height: 1.55; }
+  select.field { width: auto; }
+  .btn { border: 1px solid var(--line); background: var(--paper); border-radius: 11px; padding: 9px 16px; cursor: pointer; font-weight: 600; font-size: 14.5px; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; color: var(--text); }
   .btn:hover { border-color: var(--muted); }
-  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-  .btn.danger { color: var(--bad); }
-  .btn.small { padding: 4px 10px; font-size: 13px; }
-  .btn:disabled { opacity: .5; cursor: default; }
-  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
-  .chip { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: 13px; color: var(--muted); }
-  .chip[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
-  .list { display: grid; gap: 10px; margin-top: 12px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; box-shadow: var(--shadow); }
-  .card.off { opacity: .6; }
-  .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12.5px; color: var(--muted); margin-bottom: 6px; }
-  .tag { border-radius: 6px; padding: 1px 7px; background: var(--bg); border: 1px solid var(--line); }
-  .tag.ok { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
-  .tag.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
-  .tag.bad { background: var(--bad-soft); color: var(--bad); border-color: transparent; }
-  .text { white-space: pre-wrap; word-break: break-word; }
-  .clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-  .card a { color: var(--accent); word-break: break-all; font-size: 13px; }
-  .actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .btn.primary { background: var(--sky); border-color: var(--sky); color: #fff; }
+  @media (prefers-color-scheme: dark) { .btn.primary { color: #0B0F22; } }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn:disabled { opacity: .55; cursor: default; filter: none; }
+  .link { border: 0; background: none; padding: 4px 2px; cursor: pointer; color: var(--muted); font-size: 13.5px; font-weight: 500; display: inline-flex; gap: 6px; align-items: center; }
+  .link:hover { color: var(--text); }
+  .link.danger:hover, .link.danger[data-confirm="1"] { color: var(--rust); }
   .muted { color: var(--muted); }
-  .empty { text-align: center; color: var(--muted); padding: 40px 10px; }
-  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-  .seg button { border: 0; background: var(--panel); padding: 8px 14px; cursor: pointer; color: var(--muted); }
-  .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-  label.f { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
-  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
-  .stat b { display: block; font-size: 24px; letter-spacing: -.02em; }
-  .stat span { color: var(--muted); font-size: 13px; }
-  .chart { display: flex; align-items: flex-end; gap: 6px; height: 160px; padding-top: 10px; }
-  .chart .col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; min-width: 0; }
-  .chart .stack { width: 100%; max-width: 34px; display: flex; flex-direction: column-reverse; border-radius: 4px; overflow: hidden; }
-  .chart .a { background: var(--accent); }
-  .chart .u { background: var(--warn); }
-  .chart small { font-size: 10.5px; color: var(--muted); }
-  .legend { display: flex; gap: 14px; font-size: 13px; color: var(--muted); margin-top: 8px; }
-  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
-  #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; z-index: 20; }
-  #toast.show { opacity: 1; }
-  .answer { white-space: pre-wrap; padding: 12px 14px; border-radius: 10px; background: var(--accent-soft); margin-top: 12px; }
-  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; vertical-align: -2px; margin-right: 6px; }
+  .hint { font-size: 13.5px; color: var(--muted); margin-top: 8px; }
+
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .chip { border: 1px solid var(--line); background: var(--paper); border-radius: 999px; padding: 5px 13px; cursor: pointer; font-size: 13.5px; color: var(--muted); font-weight: 500; }
+  .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+  @media (prefers-color-scheme: dark) { .chip[aria-pressed="true"] { background: var(--sky); border-color: var(--sky); color: #0B0F22; } }
+  .filters .count { margin-left: auto; font-size: 13.5px; color: var(--muted); }
+
+  /* Мэдээллийн жагсаалт */
+  .ledger { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .entry { display: grid; grid-template-columns: 76px 1fr; padding: 16px 20px 12px 8px; border-top: 1px solid var(--line); }
+  .entry:first-child { border-top: 0; }
+  .entry .num { font-family: var(--display); font-variation-settings: "SHRP" 100; font-weight: 700; font-size: 22px; color: var(--sky); text-align: right; padding-right: 18px; line-height: 1.3; letter-spacing: -.02em; }
+  .entry .num span { font-size: 14px; opacity: .55; margin-right: 1px; }
+  .entry.off .num { color: var(--muted); }
+  .entry.off .body { opacity: .62; }
+  .entry .text { white-space: pre-wrap; word-break: break-word; }
+  .entry .text.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+  .entry .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-top: 8px; font-size: 13px; color: var(--muted); }
+  .entry .meta a { color: var(--sky); text-decoration: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .entry .meta a:hover { text-decoration: underline; }
+  .src { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
+  .src i { width: 7px; height: 7px; border-radius: 2px; background: currentColor; }
+  [data-s="channel"] { color: #2D8CDA; } [data-s="site"] { color: #7A5AF8; } [data-s="file"] { color: #0E9384; }
+  [data-s="answer"] { color: var(--saffron); } [data-s="manual"] { color: var(--sky); } [data-s="import"] { color: var(--muted); }
+  .pill { border-radius: 7px; padding: 1px 8px; font-weight: 600; font-size: 12.5px; }
+  .pill.warn { background: var(--saffron-soft); color: #9A5B00; }
+  .pill.bad { background: var(--rust-soft); color: var(--rust); }
+  @media (prefers-color-scheme: dark) { .pill.warn { color: var(--saffron); } }
+  .entry .acts { display: flex; gap: 16px; margin-top: 4px; }
+  .entry .edit { display: grid; gap: 10px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .entry .edit .row { align-items: end; }
+  .entry .edit label { font-size: 13px; color: var(--muted); display: grid; gap: 4px; }
+  .empty { padding: 56px 20px; text-align: center; color: var(--muted); }
+  .empty b { display: block; font-family: var(--display); font-size: 19px; color: var(--text); margin-bottom: 4px; font-weight: 600; }
+
+  /* Нэмэх */
+  .sheet { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+  .modes { display: inline-grid; grid-auto-flow: column; background: var(--bg); border-radius: 12px; padding: 4px; gap: 4px; margin-bottom: 16px; }
+  .modes button { border: 0; background: none; border-radius: 9px; padding: 8px 18px; cursor: pointer; color: var(--muted); font-weight: 600; font-size: 14.5px; }
+  .modes button[aria-pressed="true"] { background: var(--paper); color: var(--text); box-shadow: 0 1px 2px rgba(16,22,47,.12); }
+  label.f { display: block; font-size: 13.5px; font-weight: 600; margin: 14px 0 6px; }
+  [data-mode] > label.f:first-child { margin-top: 0; }
+  .check { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; font-size: 14.5px; cursor: pointer; }
+  .check input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--sky); flex: none; }
+  .drop { display: grid; place-items: center; text-align: center; border: 1.5px dashed var(--line); border-radius: 14px; padding: 28px 16px; cursor: pointer; color: var(--muted); font-size: 13.5px; }
+  .drop:hover, .drop.over { border-color: var(--sky); color: var(--text); background: var(--sky-soft); }
+  .drop b { color: var(--text); display: block; font-weight: 600; font-size: 15px; margin-bottom: 2px; }
+  .drop input { display: none; }
+  .bar { display: flex; gap: 12px; align-items: center; margin-top: 18px; flex-wrap: wrap; }
+  .preview-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 30px 0 4px; flex-wrap: wrap; }
+  .preview-head h2 { font-family: var(--display); font-weight: 650; font-size: 21px; margin: 0; }
+  .item { display: grid; grid-template-columns: 34px 1fr; gap: 12px; padding: 14px 18px 14px 10px; border-top: 1px solid var(--line); }
+  .item:first-child { border-top: 0; }
+  .item .n { font-family: var(--display); font-weight: 700; color: var(--muted); text-align: right; padding-top: 9px; }
+  .item .row { margin-top: 8px; font-size: 13.5px; color: var(--muted); }
+  .item input[type=date] { width: auto; }
+
+  /* Асуултууд */
+  .q { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--saffron); border-radius: 14px; padding: 18px 20px; }
+  .q + .q { margin-top: 12px; }
+  .q h3 { font-family: var(--display); font-variation-settings: "SHRP" 40; font-weight: 600; font-size: 20px; line-height: 1.3; margin: 0 0 6px; letter-spacing: -.01em; }
+  .q .who { font-size: 13px; color: var(--muted); display: flex; gap: 4px 14px; flex-wrap: wrap; margin-bottom: 12px; }
+  .q .who .times { color: #9A5B00; font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .q .who .times { color: var(--saffron); } }
+  .q .row { margin-top: 10px; }
+  .q .row .sp { flex: 1; }
+  .q input[type=date] { width: auto; }
+
+  /* Статистик */
+  .strip { display: grid; grid-template-columns: repeat(5, 1fr); background: var(--paper); border: 1px solid var(--line); border-radius: 16px; }
+  .strip div { padding: 18px 20px; border-left: 1px solid var(--line); }
+  .strip div:first-child { border-left: 0; }
+  .strip b { font-family: var(--display); font-variation-settings: "SHRP" 100; font-weight: 700; font-size: 30px; display: block; line-height: 1.1; letter-spacing: -.02em; }
+  .strip span { font-size: 13.5px; color: var(--muted); }
+  .panel { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 20px; margin-top: 14px; }
+  .panel h2 { font-family: var(--display); font-weight: 600; font-size: 17px; margin: 0 0 4px; }
+  .chart { display: flex; align-items: flex-end; gap: 8px; height: 200px; padding-top: 16px; }
+  .chart .col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; min-width: 0; }
+  .chart .stack { width: 100%; max-width: 30px; display: flex; flex-direction: column-reverse; border-radius: 6px; overflow: hidden; }
+  .chart .a { background: var(--sky); } .chart .u { background: var(--saffron); }
+  .chart small { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .chart .col.today small:last-child { color: var(--text); font-weight: 700; }
+  .legend { display: flex; gap: 18px; font-size: 13px; color: var(--muted); margin-top: 10px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .sources { display: grid; gap: 12px; margin-top: 14px; }
+  .sources .r { display: grid; grid-template-columns: 160px 1fr 40px; gap: 14px; align-items: center; font-size: 14px; }
+  .sources .track { height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; }
+  .sources .track i { display: block; height: 100%; background: currentColor; border-radius: 4px; }
+  .sources b { text-align: right; font-family: var(--display); color: var(--text); }
+
+  /* Турших */
+  .ask { display: flex; gap: 10px; }
+  .chat { margin-top: 22px; display: grid; gap: 10px; }
+  .bubble { max-width: 78%; padding: 11px 15px; border-radius: 16px; white-space: pre-wrap; word-break: break-word; }
+  .bubble.me { justify-self: end; background: var(--sky); color: #fff; border-bottom-right-radius: 5px; }
+  @media (prefers-color-scheme: dark) { .bubble.me { color: #0B0F22; } }
+  .bubble.bot { justify-self: start; background: var(--paper); border: 1px solid var(--line); border-bottom-left-radius: 5px; }
+  .bubble.bot.no { border-color: var(--saffron); }
+  .note { justify-self: start; font-size: 12.5px; color: var(--muted); margin: -4px 0 6px 4px; }
+
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 12px); background: var(--ink); color: #fff; padding: 11px 18px; border-radius: 12px; font-size: 14.5px; opacity: 0; transition: opacity .18s, transform .18s; pointer-events: none; max-width: 90vw; z-index: 30; box-shadow: 0 8px 24px rgba(16,22,47,.25); }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .spinner { display: inline-block; width: 15px; height: 15px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  .hint { font-size: 13px; color: var(--muted); margin-top: 6px; }
-  .item-edit { display: grid; gap: 6px; }
-  .count { font-size: 13px; color: var(--muted); margin-top: 10px; }
+
+  /* ---------- Утас ---------- */
+  @media (max-width: 860px) {
+    .shell { display: block; }
+    aside.side { position: fixed; inset: auto 0 0 0; height: auto; padding: 0 0 env(safe-area-inset-bottom); z-index: 20; border-top: 1px solid rgba(255,255,255,.08); }
+    .side .brand, .side .live, .side-foot { display: none; }
+    nav.tabs { grid-template-columns: repeat(5, 1fr); gap: 0; }
+    nav.tabs button { flex-direction: column; gap: 3px; padding: 9px 2px 8px; border-radius: 0; font-size: 11px; position: relative; justify-content: center; }
+    nav.tabs button:hover { background: none; }
+    nav.tabs button[aria-selected="true"] { background: none; color: #fff; }
+    nav.tabs button[aria-selected="true"] svg { stroke: #9DB0FF; }
+    nav.tabs svg { width: 22px; height: 22px; }
+    nav.tabs .lb { flex: none; }
+    nav.tabs .badge { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 18px; height: 18px; font-size: 11px; padding: 0 5px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; background: var(--ink); color: #fff; padding: 12px 16px; position: sticky; top: 0; z-index: 15; }
+    .topbar .brand { font-size: 18px; }
+    .topbar .live { margin: 0; color: var(--side-text); font-size: 12.5px; }
+    main { padding: 20px 14px 110px; }
+    .head { margin-bottom: 16px; }
+    .head h1 { font-size: 24px; }
+    .entry { grid-template-columns: 54px 1fr; padding: 14px 14px 10px 4px; }
+    .entry .num { font-size: 18px; padding-right: 12px; }
+    .strip { grid-template-columns: repeat(2, 1fr); }
+    .strip div { border-left: 0; border-top: 1px solid var(--line); }
+    .strip div:nth-child(-n+2) { border-top: 0; }
+    .strip div:nth-child(even) { border-left: 1px solid var(--line); }
+    .strip div:last-child { grid-column: span 2; border-left: 0; }
+    .chart { gap: 4px; }
+    .chart small { font-size: 9.5px; }
+    .sources .r { grid-template-columns: 120px 1fr 30px; }
+    .bubble { max-width: 90%; }
+    #toast { bottom: 90px; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <div class="bar">
-    <h1>Ард бот <span>· Удирдлага</span></h1>
-    <a class="btn small" href="/admin/logout">Гарах</a>
-  </div>
-  <nav role="tablist">
-    <button role="tab" data-tab="entries" aria-selected="true"><span class="ic">📚</span><span class="lb">Мэдээлэл</span></button>
-    <button role="tab" data-tab="add"><span class="ic">➕</span><span class="lb">Нэмэх</span></button>
-    <button role="tab" data-tab="questions"><span class="ic">❓<span id="qBadge" class="badge" hidden></span></span><span class="lb">Асуултууд</span></button>
-    <button role="tab" data-tab="stats"><span class="ic">📊</span><span class="lb">Статистик</span></button>
-    <button role="tab" data-tab="test"><span class="ic">🧪</span><span class="lb">Турших</span></button>
-  </nav>
-</header>
+<div class="topbar">
+  <div class="brand">Ард туслах</div>
+  <div class="live"><i></i><span>Бот ажиллаж байна</span></div>
+</div>
+<div class="shell">
+  <aside class="side">
+    <div class="brand">Ард туслах<small>Удирдлагын самбар</small></div>
+    <div class="live"><i></i><span>Бот ажиллаж байна</span></div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="entries" aria-selected="true"><svg viewBox="0 0 24 24"><path d="M4 19.5V5.5A2.5 2.5 0 0 1 6.5 3H20v14H6.5A2.5 2.5 0 0 0 4 19.5zm0 0A2.5 2.5 0 0 0 6.5 22H20v-5"/><path d="M8 7.5h8M8 11h5"/></svg><span class="lb">Мэдээлэл</span></button>
+      <button role="tab" data-tab="add"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><span class="lb">Нэмэх</span></button>
+      <button role="tab" data-tab="questions"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M10 9.5a2 2 0 1 1 2.7 1.9c-.5.2-.7.6-.7 1.1v.5M12 15.5v.01"/></svg><span class="lb">Асуултууд</span><span id="qBadge" class="badge" hidden></span></button>
+      <button role="tab" data-tab="stats"><svg viewBox="0 0 24 24"><path d="M5 20V11M11 20V5M17 20v-6M3 20h18"/></svg><span class="lb">Статистик</span></button>
+      <button role="tab" data-tab="test"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5.5 9.5A2 2 0 0 0 6.2 21.5h11.6a2 2 0 0 0 1.7-3L14 9V3"/><path d="M7 15h10"/></svg><span class="lb">Турших</span></button>
+    </nav>
+    <div class="side-foot">
+      <div><b id="sideTotal">—</b>идэвхтэй мэдээлэл санд байна</div>
+      <a href="/admin/logout">Гарах</a>
+    </div>
+  </aside>
 
-<main>
-  <!-- Мэдээлэл -->
-  <section id="tab-entries">
-    <div class="panel">
-      <div class="row">
-        <input id="search" class="grow" type="search" placeholder="Хайх… (текст, холбоос, #дугаар)">
-        <select id="sourceFilter" style="width:auto"><option value="">Бүх эх сурвалж</option></select>
+  <main>
+    <section id="tab-entries">
+      <div class="head">
+        <div class="grow">
+          <h1>Мэдээллийн сан</h1>
+          <p>Бот эдгээр мэдээллээр асуултад хариулна. Хугацаа нь дууссан болон идэвхгүй мэдээллийг ашиглахгүй.</p>
+        </div>
       </div>
-      <div class="chips" style="margin-top:10px" id="statusChips">
+      <div class="filters">
+        <input id="search" class="field" type="search" placeholder="Хайх: текст, холбоос эсвэл #дугаар" style="flex:1;min-width:220px">
+        <select id="sourceFilter" class="field"><option value="">Бүх эх сурвалж</option></select>
+      </div>
+      <div class="filters" id="statusChips">
         <button class="chip" data-f="all" aria-pressed="true">Бүгд</button>
         <button class="chip" data-f="live" aria-pressed="false">Идэвхтэй</button>
         <button class="chip" data-f="expired" aria-pressed="false">Хугацаа дууссан</button>
         <button class="chip" data-f="off" aria-pressed="false">Идэвхгүй</button>
+        <span class="count" id="entriesCount"></span>
       </div>
-    </div>
-    <div class="count" id="entriesCount"></div>
-    <div class="list" id="entriesList"></div>
-  </section>
+      <div class="ledger" id="entriesList"></div>
+    </section>
 
-  <!-- Нэмэх -->
-  <section id="tab-add" hidden>
-    <div class="panel">
-      <div class="seg" id="addMode">
-        <button data-m="text" aria-pressed="true">📝 Текст</button>
-        <button data-m="file" aria-pressed="false">📎 Файл</button>
-        <button data-m="url" aria-pressed="false">🔗 Холбоос</button>
+    <section id="tab-add" hidden>
+      <div class="head"><div class="grow"><h1>Мэдээлэл нэмэх</h1><p>AI агуулгыг уншаад сэдэв тус бүрээр нь ангилна. Хадгалахаас өмнө засаж болно.</p></div></div>
+      <div class="sheet">
+        <div class="modes" id="addMode">
+          <button data-m="text" aria-pressed="true">Текст</button>
+          <button data-m="file" aria-pressed="false">Файл</button>
+          <button data-m="url" aria-pressed="false">Холбоос</button>
+        </div>
+        <div data-mode="text">
+          <label class="f" for="addText">Мэдээлэл</label>
+          <textarea id="addText" class="field" placeholder="Жишээ нь: 2025 оны ногдол ашгийг 2026.12.20-нд олгоно. Нэгж хувьцаанд 50₮."></textarea>
+          <label class="check"><input type="checkbox" id="addAi" checked><span>AI-аар сэдэв тус бүрээр ангилж, дуусах огноог таних<br><span class="muted" style="font-size:13px">Унтраавал текстийг яг бичсэнээр нь нэг мэдээлэл болгоно.</span></span></label>
+        </div>
+        <div data-mode="file" hidden>
+          <label class="drop" id="drop">
+            <input id="addFile" type="file" accept="image/*,.pdf,.xlsx,.docx,.csv,.txt">
+            <span><b id="dropName">Файл сонгох эсвэл энд чирж оруулах</b>Зураг, PDF, Excel, Word, CSV, TXT. 4MB хүртэл.</span>
+          </label>
+          <label class="f" for="addFileNote">Тайлбар (заавал биш)</label>
+          <input id="addFileNote" class="field" type="text" placeholder="Жишээ нь: 2026 оны үнийн жагсаалт">
+        </div>
+        <div data-mode="url" hidden>
+          <label class="f" for="addUrl">Сайтын холбоос</label>
+          <input id="addUrl" class="field" type="url" placeholder="https://">
+          <label class="f" for="addUrlNote">Тайлбар (заавал биш)</label>
+          <input id="addUrlNote" class="field" type="text">
+          <div class="hint">Энэ холбоосоос өмнө нэмсэн мэдээлэл байвал шинээр уншсанаар солигдоно. Facebook зэрэг нэвтрэх шаардлагатай сайтыг уншиж чадахгүй.</div>
+        </div>
+        <div class="bar">
+          <button class="btn primary" id="extractBtn">Боловсруулах</button>
+          <span class="muted" id="extractStatus"></span>
+        </div>
       </div>
-
-      <div data-mode="text">
-        <label class="f" for="addText">Мэдээлэл</label>
-        <textarea id="addText" placeholder="Жишээ нь: 2025 оны ногдол ашгийг 2026.12.20-нд олгоно. Нэгж хувьцаанд 50₮."></textarea>
-        <label class="row" style="margin-top:8px;gap:6px;font-size:14px"><input type="checkbox" id="addAi" checked> AI-аар сэдэв тус бүрээр ангилах, дуусах огноог таних</label>
+      <div id="preview" hidden>
+        <div class="preview-head">
+          <h2 id="previewTitle">Хадгалах мэдээлэл</h2>
+          <button class="btn primary" id="saveBtn">Санд хадгалах</button>
+        </div>
+        <div class="hint" style="margin:0 0 12px">Текстийг засах, дуусах огноо өөрчлөх, хэрэггүйг нь хасах боломжтой.</div>
+        <div class="ledger" id="previewList"></div>
       </div>
-      <div data-mode="file" hidden>
-        <label class="f" for="addFile">Файл (зураг, PDF, Excel, Word, CSV, TXT · 4MB хүртэл)</label>
-        <input id="addFile" type="file" accept="image/*,.pdf,.xlsx,.docx,.csv,.txt">
-        <label class="f" for="addFileNote">Тайлбар (заавал биш)</label>
-        <input id="addFileNote" type="text" placeholder="Жишээ нь: 2026 оны үнийн жагсаалт">
+    </section>
+
+    <section id="tab-questions" hidden>
+      <div class="head"><div class="grow"><h1>Хариулаагүй асуултууд</h1><p>Бот эдгээрт хариулж чадаагүй. Хариултыг нь бичиж хадгалбал санд нэмэгдэж, дараагийн удаа бот хариулна.</p></div></div>
+      <div id="questionsList"></div>
+    </section>
+
+    <section id="tab-stats" hidden>
+      <div class="head">
+        <div class="grow"><h1>Статистик</h1><p>Сүүлийн 14 хоногийн асуултууд болон мэдээллийн сангийн байдал.</p></div>
+        <button class="btn" id="reportBtn">Тайланг Telegram-аар авах</button>
       </div>
-      <div data-mode="url" hidden>
-        <label class="f" for="addUrl">Сайтын холбоос</label>
-        <input id="addUrl" type="url" placeholder="https://…">
-        <label class="f" for="addUrlNote">Тайлбар (заавал биш)</label>
-        <input id="addUrlNote" type="text">
-        <div class="hint">Энэ холбоосоос өмнө нэмсэн мэдээлэл байвал шинээр уншсанаар солигдоно.</div>
+      <div class="strip" id="statCards"></div>
+      <div class="panel">
+        <h2>Өдөр бүрийн асуултууд</h2>
+        <div class="chart" id="chart"></div>
+        <div class="legend"><span><i style="background:var(--sky)"></i>Хариулсан</span><span><i style="background:var(--saffron)"></i>Хариулж чадаагүй</span></div>
       </div>
-
-      <div class="row" style="margin-top:12px">
-        <button class="btn primary" id="extractBtn">Боловсруулах</button>
-        <span class="muted" id="extractStatus"></span>
+      <div class="panel">
+        <h2>Мэдээлэл эх сурвалжаар</h2>
+        <div class="sources" id="bySource"></div>
       </div>
-    </div>
+      <div class="bar"><button class="link danger" id="logoutAllBtn">Бүх төхөөрөмжөөс гарах</button></div>
+    </section>
 
-    <div id="preview" hidden>
-      <div class="row" style="margin-top:16px;justify-content:space-between">
-        <b id="previewTitle">Урьдчилан харах</b>
-        <button class="btn primary" id="saveBtn">Санд хадгалах</button>
-      </div>
-      <div class="hint">Хадгалахаас өмнө засах, хэрэггүйг нь хасах боломжтой.</div>
-      <div class="list" id="previewList"></div>
-    </div>
-  </section>
-
-  <!-- Асуултууд -->
-  <section id="tab-questions" hidden>
-    <div class="panel">
-      <b>Бот хариулж чадаагүй асуултууд</b>
-      <div class="hint">Хариултыг бичээд хадгалбал санд нэмэгдэж, дараа нь бот энэ асуултад хариулна. Ижил асуултууд нэг дор харагдана.</div>
-    </div>
-    <div class="list" id="questionsList"></div>
-  </section>
-
-  <!-- Статистик -->
-  <section id="tab-stats" hidden>
-    <div class="stats" id="statCards"></div>
-    <div class="panel" style="margin-top:12px">
-      <b>Сүүлийн 14 хоногийн асуултууд</b>
-      <div class="chart" id="chart"></div>
-      <div class="legend"><span><i style="background:var(--accent)"></i>Хариулсан</span><span><i style="background:var(--warn)"></i>Хариулж чадаагүй</span></div>
-    </div>
-    <div class="panel" style="margin-top:12px">
-      <b>Эх сурвалжаар</b>
-      <div id="bySource" class="list" style="margin-top:8px"></div>
-    </div>
-    <div class="row" style="margin-top:12px">
-      <button class="btn" id="reportBtn">📨 Тайланг Telegram-аар авах</button>
-      <button class="btn danger" id="logoutAllBtn">Бүх төхөөрөмжөөс гарах</button>
-    </div>
-  </section>
-
-  <!-- Турших -->
-  <section id="tab-test" hidden>
-    <div class="panel">
-      <label class="f" for="testQ" style="margin-top:0">Ботоос асуух асуулт</label>
-      <div class="row">
-        <input id="testQ" class="grow" type="text" placeholder="Жишээ нь: Ногдол ашиг хэзээ өгөх вэ">
+    <section id="tab-test" hidden>
+      <div class="head"><div class="grow"><h1>Ботыг турших</h1><p>Группт бичихгүйгээр ботын хариултыг шалгана. Энд асуусан асуулт статистикт орохгүй.</p></div></div>
+      <div class="ask">
+        <input id="testQ" class="field" type="text" placeholder="Жишээ нь: Ногдол ашиг хэзээ өгөх вэ">
         <button class="btn primary" id="testBtn">Асуух</button>
       </div>
-      <div class="hint">Группт бичихгүйгээр ботын хариултыг шалгана. Энэ асуулт статистикт орохгүй.</div>
-      <div id="testOut"></div>
-    </div>
-  </section>
-</main>
-<div id="toast" role="status"></div>
+      <div class="chat" id="testOut"></div>
+    </section>
+  </main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <script>
 (function () {
@@ -230,39 +362,37 @@
   function el(tag, attrs, children) {
     var n = document.createElement(tag);
     if (attrs) Object.keys(attrs).forEach(function (k) {
-      if (k === "text") n.textContent = attrs[k];
-      else if (k === "class") n.className = attrs[k];
-      else if (k.slice(0, 2) === "on") n.addEventListener(k.slice(2), attrs[k]);
-      else if (attrs[k] !== undefined && attrs[k] !== null && attrs[k] !== false) n.setAttribute(k, attrs[k] === true ? "" : attrs[k]);
+      var v = attrs[k];
+      if (k === "text") n.textContent = v;
+      else if (k === "class") n.className = v;
+      else if (k.slice(0, 2) === "on") n.addEventListener(k.slice(2), v);
+      else if (v !== undefined && v !== null && v !== false) n.setAttribute(k, v === true ? "" : v);
     });
     (children || []).forEach(function (c) { if (c) n.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
     return n;
   }
-
   function toast(msg) {
     var t = $("toast"); t.textContent = msg; t.classList.add("show");
-    clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove("show"); }, 2600);
+    clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove("show"); }, 2800);
   }
-
   function api(path, opts) {
     opts = opts || {};
-    var headers = { "x-ard-admin": "1" };
-    var body = opts.body;
+    var headers = { "x-ard-admin": "1" }, body = opts.body;
     if (body && !(body instanceof FormData)) { headers["content-type"] = "application/json"; body = JSON.stringify(body); }
     return fetch("/admin/api" + path, { method: opts.method || "GET", headers: headers, body: body, credentials: "same-origin" })
       .then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (d) {
-          if (r.status === 401) { location.reload(); throw new Error(d.error || "Нэвтрээгүй"); }
-          if (!r.ok) throw new Error(d.error || ("Алдаа " + r.status));
+          if (r.status === 401) { location.reload(); throw new Error(d.error || "Нэвтрээгүй байна"); }
+          if (!r.ok) throw new Error(d.error || ("Алдаа гарлаа (" + r.status + ")"));
           return d;
         });
       });
   }
-
   function busy(btn, on, label) {
-    if (on) { btn._label = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>' + (label || "Түр хүлээнэ үү…"); }
+    if (on) { btn._label = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>' + (label || ""); }
     else { btn.disabled = false; if (btn._label) btn.innerHTML = btn._label; }
   }
+  function fmtDate(d) { return d ? d.slice(0, 10).replace(/-/g, ".") : ""; }
 
   // ---------- Табууд ----------
   var loaders = {};
@@ -273,6 +403,7 @@
     document.querySelectorAll("nav [data-tab]").forEach(function (b) { b.setAttribute("aria-selected", String(b.getAttribute("data-tab") === name)); });
     document.querySelectorAll("main > section").forEach(function (s) { s.hidden = s.id !== "tab-" + name; });
     if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
+    window.scrollTo(0, 0);
     if (loaders[name]) loaders[name]();
   }
 
@@ -296,8 +427,7 @@
   });
 
   function renderEntries() {
-    var q = $("search").value.trim().toLowerCase();
-    var src = $("sourceFilter").value;
+    var q = $("search").value.trim().toLowerCase(), src = $("sourceFilter").value;
     var list = state.entries.filter(function (e) {
       if (state.filter !== "all" && entryStatus(e) !== state.filter) return false;
       if (src && e.source !== src) return false;
@@ -305,72 +435,78 @@
       if (q.charAt(0) === "#") return String(e.id) === q.slice(1);
       return (e.text + " " + (e.url || "")).toLowerCase().indexOf(q) >= 0;
     });
-    $("entriesCount").textContent = list.length + " / " + state.entries.length + " мэдээлэл";
+    $("entriesCount").textContent = list.length === state.entries.length ? state.entries.length + " мэдээлэл" : list.length + " / " + state.entries.length + " мэдээлэл";
     var box = $("entriesList"); box.innerHTML = "";
-    if (!list.length) { box.appendChild(el("div", { class: "empty", text: state.entries.length ? "Тохирох мэдээлэл олдсонгүй." : "Мэдээллийн сан хоосон байна. \"Нэмэх\" хэсгээс мэдээлэл оруулаарай." })); return; }
-    list.slice(0, 400).forEach(function (e) { box.appendChild(entryCard(e)); });
-    if (list.length > 400) box.appendChild(el("div", { class: "empty", text: "Эхний 400-г харуулж байна. Хайлтаар нарийсгана уу." }));
+    if (!list.length) {
+      box.appendChild(el("div", { class: "empty" }, state.entries.length
+        ? [el("b", { text: "Тохирох мэдээлэл олдсонгүй" }), "Хайлт эсвэл шүүлтүүрээ өөрчилнө үү."]
+        : [el("b", { text: "Сан хоосон байна" }), "\"Нэмэх\" хэсгээс эхний мэдээллээ оруулаарай."]));
+      return;
+    }
+    list.slice(0, 400).forEach(function (e) { box.appendChild(entryRow(e)); });
+    if (list.length > 400) box.appendChild(el("div", { class: "empty", text: "Эхний 400 мэдээллийг харуулж байна. Хайлтаар нарийсгана уу." }));
   }
 
-  function entryCard(e) {
+  function entryRow(e) {
     var st = entryStatus(e);
-    var card = el("div", { class: "card" + (st === "live" ? "" : " off") });
-    var meta = el("div", { class: "meta" }, [
-      el("b", { text: "#" + e.id }),
-      el("span", { class: "tag", text: state.sources[e.source] || e.source }),
-      el("span", { text: "📅 " + e.created_at.slice(0, 10) }),
-      e.expires_at ? el("span", { class: "tag " + (st === "expired" ? "bad" : "warn"), text: (st === "expired" ? "⌛ Дууссан " : "⏳ ") + e.expires_at + (st === "expired" ? "" : " хүртэл") }) : null,
-      !e.active ? el("span", { class: "tag bad", text: "Идэвхгүй" }) : null
-    ]);
-    var text = el("div", { class: "text clamp", text: e.text, onclick: function () { text.classList.toggle("clamp"); } });
-    card.appendChild(meta); card.appendChild(text);
-    if (e.url) card.appendChild(el("a", { href: e.url, target: "_blank", rel: "noopener", text: "🔗 " + e.url }));
-    var actions = el("div", { class: "actions" }, [
-      el("button", { class: "btn small", text: "✏️ Засах", onclick: function () { editEntry(card, e); } }),
-      el("button", { class: "btn small", text: e.active ? "⏸ Идэвхгүй болгох" : "▶️ Идэвхжүүлэх", onclick: function (ev) { toggleActive(e, ev.target); } }),
-      el("button", { class: "btn small danger", text: "🗑 Устгах", onclick: function (ev) { confirmDelete(e, ev.target); } })
-    ]);
-    card.appendChild(actions);
-    return card;
+    var row = el("div", { class: "entry" + (st === "live" ? "" : " off") });
+    row.appendChild(el("div", { class: "num" }, [el("span", { text: "#" }), String(e.id)]));
+    var body = el("div", { class: "body" });
+    var text = el("div", { class: "text clamp", text: e.text, title: "Бүтнээр нь харах", onclick: function () { text.classList.toggle("clamp"); } });
+    body.appendChild(text);
+    body.appendChild(el("div", { class: "meta" }, [
+      el("span", { class: "src", "data-s": e.source }, [el("i"), state.sources[e.source] || e.source]),
+      el("span", { text: fmtDate(e.created_at) }),
+      e.expires_at ? el("span", { class: "pill " + (st === "expired" ? "bad" : "warn"), text: st === "expired" ? "Хугацаа дууссан " + fmtDate(e.expires_at) : fmtDate(e.expires_at) + " хүртэл" }) : null,
+      !e.active ? el("span", { class: "pill bad", text: "Идэвхгүй" }) : null,
+      e.url ? el("a", { href: e.url, target: "_blank", rel: "noopener", text: e.url.replace(/^https?:\/\//, "") }) : null
+    ]));
+    body.appendChild(el("div", { class: "acts" }, [
+      el("button", { class: "link", text: "Засах", onclick: function () { editEntry(body, e); } }),
+      el("button", { class: "link", text: e.active ? "Идэвхгүй болгох" : "Идэвхжүүлэх", onclick: function (ev) { toggleActive(e, ev.currentTarget); } }),
+      el("button", { class: "link danger", text: "Устгах", onclick: function (ev) { confirmDelete(e, ev.currentTarget); } })
+    ]));
+    row.appendChild(body);
+    return row;
   }
 
-  function editEntry(card, e) {
-    card.innerHTML = "";
-    var ta = el("textarea", {}); ta.value = e.text;
-    var exp = el("input", { type: "date", value: e.expires_at || "" });
-    var url = el("input", { type: "url", value: e.url || "", placeholder: "Холбоос (заавал биш)" });
-    var save = el("button", { class: "btn primary small", text: "Хадгалах" });
+  function editEntry(body, e) {
+    var ta = el("textarea", { class: "field" }); ta.value = e.text;
+    var exp = el("input", { class: "field", type: "date", value: e.expires_at || "" });
+    var url = el("input", { class: "field", type: "url", value: e.url || "", placeholder: "https://" });
+    var save = el("button", { class: "btn primary", text: "Хадгалах" });
     save.addEventListener("click", function () {
       busy(save, true, "Хадгалж байна");
       api("/entries/" + e.id, { method: "PUT", body: { text: ta.value, expires_at: exp.value || null, url: url.value.trim() || null } })
-        .then(function (d) { Object.assign(e, d.entry); toast("✅ Хадгаллаа"); renderEntries(); })
+        .then(function (d) { Object.assign(e, d.entry); toast("Хадгаллаа"); renderEntries(); })
         .catch(function (err) { busy(save, false); toast(err.message); });
     });
-    card.appendChild(el("div", { class: "item-edit" }, [
-      el("b", { text: "#" + e.id + " засах" }), ta,
-      el("label", { class: "f", text: "Дуусах огноо (хоосон бол хугацаагүй)" }), exp,
-      el("label", { class: "f", text: "Холбоос" }), url,
-      el("div", { class: "actions" }, [save, el("button", { class: "btn small", text: "Болих", onclick: renderEntries })])
+    body.innerHTML = "";
+    body.appendChild(el("div", { class: "edit" }, [
+      ta,
+      el("div", { class: "row" }, [
+        el("label", { style: "flex:0 0 180px" }, ["Дуусах огноо", exp]),
+        el("label", { style: "flex:1;min-width:200px" }, ["Холбоос", url])
+      ]),
+      el("div", { class: "row" }, [save, el("button", { class: "btn", text: "Болих", onclick: renderEntries })])
     ]));
     ta.focus();
   }
-
   function toggleActive(e, btn) {
     busy(btn, true, "");
     api("/entries/" + e.id, { method: "PUT", body: { active: !e.active } })
-      .then(function (d) { Object.assign(e, d.entry); toast(e.active ? "Идэвхжүүллээ" : "Идэвхгүй боллоо"); renderEntries(); })
+      .then(function (d) { Object.assign(e, d.entry); toast(e.active ? "Идэвхжүүллээ" : "Идэвхгүй болголоо"); renderEntries(); refreshMe(); })
       .catch(function (err) { busy(btn, false); toast(err.message); });
   }
-
   function confirmDelete(e, btn) {
     if (btn.getAttribute("data-confirm") !== "1") {
-      btn.setAttribute("data-confirm", "1"); btn.textContent = "Итгэлтэй юу? Дахин дар";
-      setTimeout(function () { if (btn.isConnected) { btn.removeAttribute("data-confirm"); btn.textContent = "🗑 Устгах"; } }, 4000);
+      btn.setAttribute("data-confirm", "1"); btn.textContent = "Устгах уу? Дахин дарна уу";
+      setTimeout(function () { if (btn.isConnected) { btn.removeAttribute("data-confirm"); btn.textContent = "Устгах"; } }, 4000);
       return;
     }
     busy(btn, true, "");
     api("/entries/" + e.id, { method: "DELETE" })
-      .then(function () { state.entries = state.entries.filter(function (x) { return x.id !== e.id; }); toast("🗑 #" + e.id + " устгалаа"); renderEntries(); })
+      .then(function () { state.entries = state.entries.filter(function (x) { return x.id !== e.id; }); toast("#" + e.id + " устгалаа"); renderEntries(); refreshMe(); })
       .catch(function (err) { busy(btn, false); toast(err.message); });
   }
 
@@ -380,6 +516,14 @@
     state.mode = b.getAttribute("data-m");
     document.querySelectorAll("#addMode button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
     document.querySelectorAll("#tab-add [data-mode]").forEach(function (d) { d.hidden = d.getAttribute("data-mode") !== state.mode; });
+  });
+  var drop = $("drop"), dropText = "Файл сонгох эсвэл энд чирж оруулах";
+  $("addFile").addEventListener("change", function () { var f = $("addFile").files[0]; $("dropName").textContent = f ? f.name : dropText; });
+  ["dragenter", "dragover"].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.add("over"); }); });
+  ["dragleave", "drop"].forEach(function (t) { drop.addEventListener(t, function () { drop.classList.remove("over"); }); });
+  drop.addEventListener("drop", function (e) {
+    e.preventDefault();
+    if (e.dataTransfer.files.length) { $("addFile").files = e.dataTransfer.files; $("addFile").dispatchEvent(new Event("change")); }
   });
 
   $("extractBtn").addEventListener("click", function () {
@@ -398,36 +542,33 @@
       if (!u) return toast("Холбоосоо оруулна уу.");
       req = api("/extract", { method: "POST", body: { url: u, text: $("addUrlNote").value.trim() } });
     }
-    busy(btn, true, "AI уншиж байна…"); $("extractStatus").textContent = "";
+    busy(btn, true, "AI уншиж байна"); $("extractStatus").textContent = "";
     req.then(function (d) {
       busy(btn, false);
-      if (!d.items || !d.items.length) { $("preview").hidden = true; return toast("🤔 Хадгалах мэдээлэл олдсонгүй."); }
+      if (!d.items || !d.items.length) { $("preview").hidden = true; $("extractStatus").textContent = "Хадгалах мэдээлэл олдсонгүй. Илүү тодорхой текст оруулна уу."; return; }
       state.preview = d; renderPreview();
-    }).catch(function (err) { busy(btn, false); toast(err.message); $("extractStatus").textContent = "⚠️ " + err.message; });
+    }).catch(function (err) { busy(btn, false); $("extractStatus").textContent = err.message; });
   });
 
   function renderPreview() {
     var d = state.preview, box = $("previewList"); box.innerHTML = "";
     $("preview").hidden = false;
-    $("previewTitle").textContent = "Урьдчилан харах (" + d.items.length + ")";
-    $("saveBtn").textContent = "Санд хадгалах (" + d.items.length + ")";
+    $("previewTitle").textContent = d.items.length + " мэдээлэл хадгалахад бэлэн";
     d.items.forEach(function (it, i) {
-      var ta = el("textarea", { style: "min-height:80px" }); ta.value = it.text;
+      var ta = el("textarea", { class: "field", style: "min-height:84px" }); ta.value = it.text;
       ta.addEventListener("input", function () { it.text = ta.value; });
-      var exp = el("input", { type: "date", value: it.expires || "" });
+      var exp = el("input", { class: "field", type: "date", value: it.expires || "" });
       exp.addEventListener("change", function () { it.expires = exp.value || null; });
-      box.appendChild(el("div", { class: "card item-edit" }, [
-        ta,
-        el("div", { class: "row" }, [
-          el("span", { class: "muted", text: "⏳ Дуусах огноо:", style: "font-size:13px" }),
-          el("div", { style: "width:170px" }, [exp]),
-          el("button", { class: "btn small danger", text: "Хасах", onclick: function () { d.items.splice(i, 1); if (!d.items.length) { $("preview").hidden = true; return; } renderPreview(); } })
-        ])
+      box.appendChild(el("div", { class: "item" }, [
+        el("div", { class: "n", text: String(i + 1) }),
+        el("div", {}, [ta, el("div", { class: "row" }, [
+          el("span", { text: "Дуусах огноо" }), exp,
+          el("button", { class: "link danger", text: "Хасах", onclick: function () { d.items.splice(i, 1); if (!d.items.length) { $("preview").hidden = true; return; } renderPreview(); } })
+        ])])
       ]));
     });
     $("preview").scrollIntoView({ behavior: "smooth", block: "start" });
   }
-
   $("saveBtn").addEventListener("click", function () {
     var d = state.preview, btn = $("saveBtn");
     if (!d || !d.items.length) return;
@@ -435,9 +576,10 @@
     api("/entries", { method: "POST", body: { items: d.items, source: d.source, url: d.url, replaceUrl: Boolean(d.url) } })
       .then(function (r) {
         busy(btn, false);
-        toast("✅ " + d.items.length + " мэдээлэл хадгаллаа" + (r.removed ? " (өмнөх " + r.removed + "-ийг шинэчилэв)" : ""));
+        toast(d.items.length + " мэдээлэл хадгаллаа" + (r.removed ? ", өмнөх " + r.removed + "-ийг шинэчиллээ" : ""));
         state.preview = null; $("preview").hidden = true;
-        $("addText").value = ""; $("addFile").value = ""; $("addFileNote").value = ""; $("addUrl").value = ""; $("addUrlNote").value = "";
+        ["addText", "addFileNote", "addUrl", "addUrlNote"].forEach(function (id) { $(id).value = ""; });
+        $("addFile").value = ""; $("dropName").textContent = dropText;
         refreshMe();
       })
       .catch(function (err) { busy(btn, false); toast(err.message); });
@@ -456,39 +598,36 @@
     });
     var box = $("questionsList"); box.innerHTML = "";
     setBadge(order.length);
-    if (!order.length) { box.appendChild(el("div", { class: "empty", text: "🎉 Хариулж чадаагүй асуулт алга." })); return; }
+    if (!order.length) { box.appendChild(el("div", { class: "ledger" }, [el("div", { class: "empty" }, [el("b", { text: "Бүх асуултад хариулсан" }), "Шинэ асуулт ирвэл энд харагдана."])])); return; }
     order.forEach(function (k) {
-      var g = groups[k], q = g.first;
-      var ta = el("textarea", { style: "min-height:70px", placeholder: "Хариултыг энд бичнэ үү…" });
-      var exp = el("input", { type: "date" });
-      var save = el("button", { class: "btn primary small", text: "💾 Хадгалах" });
-      var card = el("div", { class: "card" }, [
-        el("div", { class: "meta" }, [
-          el("span", { text: q.at }),
-          g.n > 1 ? el("span", { class: "tag warn", text: g.n + " удаа асуусан" }) : null,
-          Object.keys(g.who).length ? el("span", { text: "👤 " + Object.keys(g.who).slice(0, 4).join(", ") }) : null
-        ]),
-        el("div", { class: "text", style: "font-weight:600", text: q.q.replace(/^[?？\s]+/, "") }),
-        el("div", { class: "item-edit", style: "margin-top:8px" }, [
-          ta,
-          el("div", { class: "row" }, [el("span", { class: "muted", style: "font-size:13px", text: "⏳ Дуусах огноо (заавал биш):" }), el("div", { style: "width:170px" }, [exp])])
-        ]),
-        el("div", { class: "actions" }, [
-          save,
-          el("button", { class: "btn small", text: "Алгасах", onclick: function (ev) {
-            busy(ev.target, true, "");
-            api("/questions/" + q.id, { method: "POST", body: { action: "ignore" } }).then(function () { toast("Алгаслаа"); loaders.questions(); }).catch(function (e) { busy(ev.target, false); toast(e.message); });
-          } })
-        ])
-      ]);
+      var g = groups[k], q = g.first, people = Object.keys(g.who);
+      var ta = el("textarea", { class: "field", style: "min-height:76px", placeholder: "Хариултыг энд бичнэ үү" });
+      var exp = el("input", { class: "field", type: "date", title: "Дуусах огноо (заавал биш)" });
+      var save = el("button", { class: "btn primary", text: "Хариулт хадгалах" });
+      var skip = el("button", { class: "link", text: "Алгасах" });
       save.addEventListener("click", function () {
-        if (!ta.value.trim()) return toast("Хариултаа бичнэ үү.");
+        if (!ta.value.trim()) { ta.focus(); return toast("Хариултаа бичнэ үү."); }
         busy(save, true, "Хадгалж байна");
         api("/questions/" + q.id, { method: "POST", body: { action: "answer", answer: ta.value, expires: exp.value || null } })
-          .then(function () { toast("✅ Санд нэмлээ. Одоо бот энэ асуултад хариулна."); loaders.questions(); })
+          .then(function () { toast("Санд нэмлээ. Бот одоо энэ асуултад хариулна."); loaders.questions(); refreshMe(); })
           .catch(function (e) { busy(save, false); toast(e.message); });
       });
-      box.appendChild(card);
+      skip.addEventListener("click", function () {
+        busy(skip, true, "");
+        api("/questions/" + q.id, { method: "POST", body: { action: "ignore" } }).then(function () { toast("Алгаслаа"); loaders.questions(); })
+          .catch(function (e) { busy(skip, false); toast(e.message); });
+      });
+      box.appendChild(el("div", { class: "q" }, [
+        el("h3", { text: q.q.replace(/^[?？\s]+/, "") }),
+        el("div", { class: "who" }, [
+          g.n > 1 ? el("span", { class: "times", text: g.n + " удаа асуусан" }) : null,
+          people.length ? el("span", { text: people.slice(0, 4).join(", ") + (people.length > 4 ? " болон бусад" : "") }) : null,
+          el("span", { text: fmtDate(q.at) + " " + q.at.slice(11, 16) })
+        ]),
+        ta,
+        el("div", { class: "row" }, [el("span", { class: "muted", style: "font-size:13px", text: "Дуусах огноо (заавал биш)" }), exp]),
+        el("div", { class: "row" }, [save, el("span", { class: "sp" }), skip])
+      ]));
     });
   }
   function setBadge(n) { var b = $("qBadge"); b.hidden = !n; b.textContent = n; }
@@ -496,55 +635,60 @@
   // ---------- Статистик ----------
   loaders.stats = function () {
     return api("/stats").then(function (d) {
-      var c = $("statCards"); c.innerHTML = "";
       var tot = d.days.reduce(function (s, x) { return s + x.answered + x.unanswered; }, 0);
       var un = d.days.reduce(function (s, x) { return s + x.unanswered; }, 0);
-      [[d.counts.total, "Нийт мэдээлэл"], [d.counts.live, "Идэвхтэй"], [d.expired, "Хугацаа дууссан"], [tot, "Асуулт (14 хоног)"], [tot ? Math.round((tot - un) / tot * 100) + "%" : "—", "Хариулсан хувь"]]
-        .forEach(function (s) { c.appendChild(el("div", { class: "stat" }, [el("b", { text: String(s[0]) }), el("span", { text: s[1] })])); });
-      // 14 хоногийн график
+      var c = $("statCards"); c.innerHTML = "";
+      [[d.counts.total, "нийт мэдээлэл"], [d.counts.live, "идэвхтэй"], [d.expired, "хугацаа дууссан"], [tot, "асуулт 14 хоногт"], [tot ? Math.round((tot - un) / tot * 100) + "%" : "—", "асуултад хариулсан"]]
+        .forEach(function (s) { c.appendChild(el("div", {}, [el("b", { text: String(s[0]) }), el("span", { text: s[1] })])); });
       var map = {}; d.days.forEach(function (x) { map[x.day] = x; });
       var days = [], now = new Date(Date.now() + 8 * 3600e3);
       for (var i = 13; i >= 0; i--) { var dt = new Date(now - i * 86400e3).toISOString().slice(0, 10); days.push(map[dt] || { day: dt, answered: 0, unanswered: 0 }); }
       var max = Math.max(1, Math.max.apply(null, days.map(function (x) { return x.answered + x.unanswered; })));
       var ch = $("chart"); ch.innerHTML = "";
-      days.forEach(function (x) {
-        var h = 130 / max;
-        ch.appendChild(el("div", { class: "col", title: x.day + ": " + x.answered + " хариулсан, " + x.unanswered + " чадаагүй" }, [
-          el("small", { text: String(x.answered + x.unanswered || "") }),
-          el("div", { class: "stack" }, [
-            el("div", { class: "a", style: "height:" + Math.round(x.answered * h) + "px" }),
-            el("div", { class: "u", style: "height:" + Math.round(x.unanswered * h) + "px" })
-          ]),
-          el("small", { text: x.day.slice(5).replace("-", "/") })
+      days.forEach(function (x, i) {
+        var h = 150 / max, n = x.answered + x.unanswered;
+        ch.appendChild(el("div", { class: "col" + (i === 13 ? " today" : ""), title: x.day + ": " + x.answered + " хариулсан, " + x.unanswered + " чадаагүй" }, [
+          el("small", { text: n ? String(n) : "" }),
+          el("div", { class: "stack" }, [el("div", { class: "a", style: "height:" + Math.round(x.answered * h) + "px" }), el("div", { class: "u", style: "height:" + Math.round(x.unanswered * h) + "px" })]),
+          el("small", { text: i === 13 ? "Өнөөдөр" : x.day.slice(5).replace("-", ".") })
         ]));
       });
       var bs = $("bySource"); bs.innerHTML = "";
-      Object.keys(d.bySource).sort(function (a, b) { return d.bySource[b] - d.bySource[a]; }).forEach(function (k) {
-        bs.appendChild(el("div", { class: "row", style: "justify-content:space-between" }, [el("span", { text: state.sources[k] || k }), el("b", { text: String(d.bySource[k]) })]));
+      var keys = Object.keys(d.bySource).sort(function (a, b) { return d.bySource[b] - d.bySource[a]; });
+      var smax = Math.max.apply(null, keys.map(function (k) { return d.bySource[k]; }).concat([1]));
+      keys.forEach(function (k) {
+        bs.appendChild(el("div", { class: "r" }, [
+          el("span", { class: "src", "data-s": k }, [el("i"), state.sources[k] || k]),
+          el("div", { class: "track", "data-s": k }, [el("i", { style: "width:" + Math.max(2, Math.round(d.bySource[k] / smax * 100)) + "%" })]),
+          el("b", { text: String(d.bySource[k]) })
+        ]));
       });
     }).catch(function (e) { toast(e.message); });
   };
   $("reportBtn").addEventListener("click", function () {
     var b = $("reportBtn"); busy(b, true, "Илгээж байна");
-    api("/report", { method: "POST" }).then(function (d) { busy(b, false); toast(d.sent ? "📨 Telegram-аар илгээлээ" : "Тайланд орох зүйл алга"); })
+    api("/report", { method: "POST" }).then(function (d) { busy(b, false); toast(d.sent ? "Тайланг Telegram-аар илгээлээ" : "Тайланд орох шинэ зүйл алга"); })
       .catch(function (e) { busy(b, false); toast(e.message); });
   });
   $("logoutAllBtn").addEventListener("click", function () {
     var b = $("logoutAllBtn");
-    if (b.getAttribute("data-confirm") !== "1") { b.setAttribute("data-confirm", "1"); b.textContent = "Итгэлтэй юу? Дахин дар"; return; }
+    if (b.getAttribute("data-confirm") !== "1") { b.setAttribute("data-confirm", "1"); b.textContent = "Бүх төхөөрөмжөөс гарах уу? Дахин дарна уу"; return; }
     api("/logout-all", { method: "POST" }).then(function () { location.href = "/admin"; }).catch(function (e) { toast(e.message); });
   });
 
   // ---------- Турших ----------
   function ask() {
     var q = $("testQ").value.trim(); if (!q) return;
-    var b = $("testBtn"); busy(b, true, "Бодож байна");
-    $("testOut").innerHTML = "";
+    var b = $("testBtn"), out = $("testOut");
+    out.appendChild(el("div", { class: "bubble me", text: q }));
+    var wait = el("div", { class: "bubble bot" }, [el("span", { class: "spinner" })]);
+    out.appendChild(wait);
+    busy(b, true, ""); $("testQ").value = "";
     api("/ask", { method: "POST", body: { q: q } }).then(function (d) {
       busy(b, false);
-      $("testOut").appendChild(el("div", { class: "answer", text: d.answer }));
-      $("testOut").appendChild(el("div", { class: "hint", text: (d.noinfo ? "⚠️ Санд мэдээлэл олдсонгүй. " : "") + "Сангийн " + d.total + " мэдээллээс " + d.used + "-ийг ашигласан." }));
-    }).catch(function (e) { busy(b, false); toast(e.message); });
+      wait.textContent = d.answer; if (d.noinfo) wait.classList.add("no");
+      out.insertBefore(el("div", { class: "note", text: d.noinfo ? "Санд мэдээлэл олдсонгүй. \"Нэмэх\" хэсгээс нэмж болно." : d.total + " мэдээллээс " + d.used + "-ийг ашиглан хариулсан" }), wait.nextSibling);
+    }).catch(function (e) { busy(b, false); wait.textContent = e.message; wait.classList.add("no"); });
   }
   $("testBtn").addEventListener("click", ask);
   $("testQ").addEventListener("keydown", function (e) { if (e.key === "Enter") ask(); });
@@ -553,13 +697,14 @@
   function refreshMe() {
     return api("/me").then(function (d) {
       state.sources = d.sources; state.today = d.today; setBadge(d.unanswered);
+      $("sideTotal").textContent = d.entries.live;
       var sel = $("sourceFilter");
       if (sel.options.length === 1) Object.keys(d.sources).forEach(function (k) { sel.appendChild(el("option", { value: k, text: d.sources[k] })); });
     });
   }
   refreshMe().then(function () {
     var tab = (location.hash || "#entries").slice(1);
-    showTab(loaders[tab] || tab === "add" ? tab : "entries");
+    showTab(["entries", "add", "questions", "stats", "test"].indexOf(tab) >= 0 ? tab : "entries");
   }).catch(function (e) { toast(e.message); });
 })();
 </script>
