@@ -52,6 +52,7 @@ const FULL_KB_CHARS = 15_000; // сан үүнээс бага бол бүтнэ�
 const CONTEXT_CHARS = 12_000; // том сангаас асуултад хамааралтайг сонгох хэмжээ
 const INBOX_PATH = "data/inbox.json"; // хариулж чадаагүй асуулт, 👎 үнэлгээ, сувгаас нэмсэн мэдээлэл
 const INBOX_MAX = 200;
+const WELCOME_ENABLED = false;
 const WELCOME_GAP_MS = 30_000;
 const HEADER =
   "# Ард ботын мэдээллийн сан\n\n" +
@@ -254,7 +255,8 @@ async function handleUpdate(update, env) {
   if (update.callback_query) return handleCallback(update.callback_query, env);
   const msg = update.message;
   if (!msg || !msg.from) return;
-  if (msg.new_chat_members?.length) return welcome(msg, env);
+  // Шинэ гишүүнийг угтах мессеж унтраалттай (WELCOME_ENABLED = true болгож асаана)
+  if (msg.new_chat_members?.length) return WELCOME_ENABLED ? welcome(msg, env) : note("угтах: унтраалттай");
   // Нэргүй (anonymous) админы мессеж GroupAnonymousBot-оос ирдэг тул sender_chat-тай бол зөвшөөрнө
   if (msg.from.is_bot && !msg.sender_chat) return note("алгаслаа: бот илгээсэн");
   const text = (msg.text ?? msg.caption ?? "").trim();
@@ -292,19 +294,7 @@ async function handleUpdate(update, env) {
   }
   const repliedToBot = msg.reply_to_message?.from?.id === me.id;
   const triggered = /^[?？]+\s*\S/.test(text);
-  if (!mentioned && !repliedToBot && !triggered) {
-    // "?"-ээр төгссөн асуултад санд тохирох мэдээлэл байвал өөрөө хариулна (мэдэхгүй бол чимээгүй)
-    if (looksLikeQuestion(text) && !(target && target.from?.id !== me.id)) {
-      const kb = await loadKb(env);
-      const r = relevance(kb, text);
-      if (r.matched >= 2 && r.matched / Math.max(1, r.total) >= 0.5) {
-        note(`групп асуулт: автомат (${r.matched}/${r.total})`);
-        return answer(msg, stripMention(text, me.username), env, null, { silentNoInfo: true });
-      }
-      return note(`алгаслаа: асуулт ч санд тохирохгүй (${r.matched}/${r.total})`);
-    }
-    return note("алгаслаа: tag, ?, reply алга");
-  }
+  if (!mentioned && !repliedToBot && !triggered) return note("алгаслаа: tag, ?, reply алга");
   note(`групп асуулт: ${mentioned ? "tag" : triggered ? "?" : "reply"}`);
 
   const question = stripMention(text, me.username).replace(/^[?？]+\s*/, "");
@@ -825,14 +815,14 @@ async function uploadToGemini(env, buf, mime) {
 }
 
 /** target: өөр хүний асуултад reply хийж "?" гэсэн бол тэр асуулт (хариуг тэр мессеж рүү илгээнэ) */
-async function answer(msg, question, env, target = null, opts = {}) {
+async function answer(msg, question, env, target = null) {
   const now = Date.now();
   const key = String(msg.sender_chat?.id ?? msg.from.id);
   if (now - (lastAsk.get(key) || 0) < USER_COOLDOWN_MS) return note("алгаслаа: 8 сек хүлээлт");
   lastAsk.set(key, now);
   if (lastAsk.size > 5000) lastAsk.clear();
 
-  if (!opts.silentNoInfo) await tg(env, "sendChatAction", { chat_id: msg.chat.id, action: "typing" });
+  await tg(env, "sendChatAction", { chat_id: msg.chat.id, action: "typing" });
   const kbData = await loadKb(env);
   if (!kbData.entries.length) return send(env, target ? { chat: msg.chat, message_id: target.message_id } : msg, "Одоогоор мэдээллийн сан хоосон байна. Админ мэдээлэл нэмсний дараа асуугаарай.");
 
@@ -845,7 +835,6 @@ async function answer(msg, question, env, target = null, opts = {}) {
     if (/^\s*\[NOINFO\]/i.test(reply)) {
       reply = reply.replace(/^\s*\[NOINFO\]\s*/i, "") || "Энэ талаар надад мэдээлэл алга байна. Админаас асуугаарай.";
       await db.logQuestion(env, { q: truncate(question, 300), who, chat: msg.chat.id, status: "unanswered" }).catch((e) => console.warn("log:", e));
-      if (opts.silentNoInfo) return note("автомат: мэдээлэл алга тул чимээгүй");
     } else {
       answered = true;
       await db.logQuestion(env, { q: truncate(question, 300), who, chat: msg.chat.id, status: "answered" }).catch((e) => console.warn("log:", e));
@@ -854,7 +843,6 @@ async function answer(msg, question, env, target = null, opts = {}) {
     const err = String(e?.message || e);
     console.error("gemini error:", err);
     note(`Gemini алдаа: ${truncate(err, 200)}`);
-    if (opts.silentNoInfo) return;
     const quota = /\b429\b|quota|exhausted/i.test(err);
     const busy = !quota && /\b503\b|overloaded|high demand|UNAVAILABLE/i.test(err);
     reply = quota
@@ -1054,7 +1042,8 @@ function stems(text) {
 }
 
 /** Сан жижиг бол бүтнээр нь, том бол асуултад хамгийн хамааралтай мэдээллүүдийг буцаана. */
-function ensureIndex(kb) {
+function selectContext(kb, question) {
+  if (kb.text.length <= FULL_KB_CHARS) return kb.text;
   const key = kb.sha || kb.text.length + ":" + kb.entries.length;
   if (kbIndex.key !== key) {
     const df = new Map();
@@ -1066,26 +1055,6 @@ function ensureIndex(kb) {
     });
     kbIndex = { key, sets, df };
   }
-  return kbIndex;
-}
-
-/** Асуулт санд хэр тохирч байгааг үнэлнэ: хамгийн тохирох мэдээлэлд асуултын хэдэн үг таарсныг буцаана. */
-function relevance(kb, question) {
-  if (!kb.entries.length) return { matched: 0, total: 0 };
-  const idx = ensureIndex(kb);
-  const q = [...new Set(stems(question))].filter((t) => t.length >= 3);
-  let best = 0;
-  for (const s of idx.sets) {
-    let m = 0;
-    for (const t of q) if (s.set.has(t)) m++;
-    if (m > best) best = m;
-  }
-  return { matched: best, total: q.length };
-}
-
-function selectContext(kb, question) {
-  if (kb.text.length <= FULL_KB_CHARS) return kb.text;
-  ensureIndex(kb);
   const n = kb.entries.length;
   const q = [...new Set(stems(question))];
   const scored = kbIndex.sets.map((s, i) => {
@@ -1326,11 +1295,6 @@ function isMentioned(msg, me) {
 }
 
 // ---------------- Туслах функцүүд ----------------
-function looksLikeQuestion(text) {
-  const t = text.trim().replace(/[\s\p{Extended_Pictographic}\uFE0F]+$/u, "");
-  return t.length >= 8 && t.length <= 300 && /[?？]$/.test(t);
-}
-
 function stripMention(text, username) {
   return text.replace(new RegExp(`@${username}\\b`, "ig"), "").replace(/\s+/g, " ").trim();
 }
