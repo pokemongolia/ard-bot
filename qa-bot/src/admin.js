@@ -51,8 +51,9 @@ async function verify(env, token, kind) {
     if (!ok) return null;
     const p = JSON.parse(new TextDecoder().decode(fromB64url(body)));
     if (p.k !== kind || !p.e || p.e < Date.now() / 1000) return null;
-    const admins = String(env.ADMIN_IDS || "").split(",").map((s) => s.trim());
-    if (!admins.includes(String(p.u))) return null;
+    const owners = ownerIds(env);
+    p.owner = owners.includes(String(p.u));
+    if (!p.owner && !(await db.listAdmins(env, true)).some((a) => a.id === String(p.u))) return null;
     const epoch = (await db.getMeta(env, "admin_epoch")) || "0";
     if (String(p.v || "0") !== epoch) return null;
     return p;
@@ -67,6 +68,10 @@ export async function makeAdminLink(env, uid, origin) {
   const nonce = b64url(crypto.getRandomValues(new Uint8Array(9)));
   const t = await sign(env, { u: uid, k: "link", e: Math.floor(Date.now() / 1000) + LINK_TTL, n: nonce, v: epoch });
   return `${origin}/admin?t=${t}`;
+}
+
+function ownerIds(env) {
+  return String(env.ADMIN_IDS || "").split(",").map((s) => s.trim()).filter(Boolean);
 }
 
 function getCookie(request, name) {
@@ -163,7 +168,7 @@ async function api(request, env, deps, url, session) {
   if (path === "/me" && method === "GET") {
     const counts = await db.countEntries(env);
     const un = await db.listQuestions(env, "unanswered", 1000);
-    return json({ admin: session.u, entries: counts, unanswered: un.length, sources: db.SOURCES, today: db.todayUB() });
+    return json({ admin: session.u, owner: session.owner, entries: counts, unanswered: un.length, sources: db.SOURCES, today: db.todayUB() });
   }
 
   if (path === "/entries" && method === "GET") {
@@ -258,13 +263,62 @@ async function api(request, env, deps, url, session) {
     return json({ ok: true, sent });
   }
 
+  // ---------- Админууд ----------
+  const adminMatch = path.match(/^\/admins\/(\d+)$/);
+  if (path === "/admins" && method === "GET") {
+    const owners = await Promise.all(ownerIds(env).map(async (id) => ({ id, name: await tgName(deps, env, id) })));
+    return json({ owners, admins: await db.listAdmins(env, true), me: String(session.u), canManage: session.owner });
+  }
+
+  if (path === "/admins" && method === "POST") {
+    if (!session.owner) return json({ error: "Зөвхөн үндсэн админ шинэ админ нэмж чадна." }, 403);
+    const b = await request.json();
+    const id = String(b.id || "").replace(/\s+/g, "");
+    if (!/^\d{5,15}$/.test(id)) return json({ error: "Telegram ID зөвхөн тооноос бүрдэнэ (жишээ нь 123456789)." }, 400);
+    if (ownerIds(env).includes(id)) return json({ error: "Энэ хүн аль хэдийн үндсэн админ байна." }, 400);
+    const list = await db.listAdmins(env, true);
+    if (list.some((a) => a.id === id)) return json({ error: "Энэ хүн аль хэдийн админ байна." }, 400);
+    const tgNameFound = await tgName(deps, env, id);
+    const name = String(b.name || "").trim().slice(0, 60) || tgNameFound || "";
+    const admin = { id, name, added_at: db.nowUB(), added_by: String(session.u) };
+    await db.saveAdmins(env, [...list, admin]);
+    const sent = await deps.tg(env, "sendMessage", {
+      chat_id: id,
+      text:
+        "👑 Таныг «Ард туслах» ботын админаар нэмлээ.\n\n" +
+        "• Энэ чатад текст, зураг, PDF, Excel, Word эсвэл холбоос илгээвэл бот уншаад мэдээллийн санд нэмнэ.\n" +
+        "• /admin гэж бичвэл удирдлагын самбарын холбоос ирнэ.\n" +
+        "• /help – бүх команд\n\n" +
+        "⚠️ Энэ чатад бичсэн бүхэн санд хадгалагдана. Асуулт туршихдаа группт эсвэл самбарын \"Турших\" хэсэгт асуугаарай.",
+    }).catch(() => ({ ok: false }));
+    return json({ ok: true, admin, notified: Boolean(sent?.ok) });
+  }
+
+  if (adminMatch && method === "DELETE") {
+    if (!session.owner) return json({ error: "Зөвхөн үндсэн админ админ хасаж чадна." }, 403);
+    const id = adminMatch[1];
+    const list = await db.listAdmins(env, true);
+    if (!list.some((a) => a.id === id)) return json({ error: "Олдсонгүй" }, 404);
+    await db.saveAdmins(env, list.filter((a) => a.id !== id));
+    return json({ ok: true });
+  }
+
   if (path === "/logout-all" && method === "POST") {
+    if (!session.owner) return json({ error: "Зөвхөн үндсэн админ бүх төхөөрөмжөөс гаргаж чадна." }, 403);
     const v = Number((await db.getMeta(env, "admin_epoch")) || "0") + 1;
     await db.setMeta(env, "admin_epoch", v);
     return json({ ok: true });
   }
 
   return json({ error: "Олдсонгүй" }, 404);
+}
+
+async function tgName(deps, env, id) {
+  if (!deps.tg) return "";
+  const r = await deps.tg(env, "getChat", { chat_id: id }).catch(() => null);
+  if (!r?.ok) return "";
+  const c = r.result || {};
+  return [c.first_name, c.last_name].filter(Boolean).join(" ") + (c.username ? ` (@${c.username})` : "");
 }
 
 // ---------------- AI-аар мэдээлэл гаргах (урьдчилан харах) ----------------

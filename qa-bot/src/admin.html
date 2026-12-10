@@ -69,7 +69,7 @@
   .topbar { display: none; }
 
   main { padding: 34px 40px 80px; max-width: 980px; width: 100%; }
-  section[hidden] { display: none; }
+  section[hidden], [hidden] { display: none !important; }
   .head { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 22px; flex-wrap: wrap; }
   .head h1 { font-family: var(--display); font-variation-settings: "SHRP" 60; font-weight: 650; font-size: 30px; line-height: 1.15; letter-spacing: -.015em; margin: 0; }
   .head p { margin: 4px 0 0; color: var(--muted); max-width: 60ch; }
@@ -182,6 +182,23 @@
   .sources .track i { display: block; height: 100%; background: currentColor; border-radius: 4px; }
   .sources b { text-align: right; font-family: var(--display); color: var(--text); }
 
+  /* Админууд */
+  .admin-form { margin-top: 14px; }
+  .admin-form .field { flex: 1 1 220px; width: auto; }
+  .admin-form .field.short { flex: 1 1 160px; }
+  .hint.warn { color: #9A5B00; }
+  @media (prefers-color-scheme: dark) { .hint.warn { color: var(--saffron); } }
+  .hint.ok { color: var(--pasture); }
+  #adminList { margin-top: 14px; }
+  .adm { display: grid; grid-template-columns: 44px 1fr auto; gap: 14px; align-items: center; padding: 14px 20px; border-top: 1px solid var(--line); }
+  .adm:first-child { border-top: 0; }
+  .adm .av { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-family: var(--display); font-weight: 700; font-size: 18px; background: var(--sky-soft); color: var(--sky); }
+  .adm.owner .av { background: var(--saffron-soft); color: #9A5B00; }
+  @media (prefers-color-scheme: dark) { .adm.owner .av { color: var(--saffron); } }
+  .adm .nm { font-weight: 600; word-break: break-word; }
+  .adm .nm small { font-weight: 500; color: var(--muted); margin-left: 6px; }
+  .adm .meta { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
   /* Турших */
   .ask { display: flex; gap: 10px; }
   .chat { margin-top: 22px; display: grid; gap: 10px; }
@@ -202,8 +219,8 @@
     .shell { display: block; }
     aside.side { position: fixed; inset: auto 0 0 0; height: auto; padding: 0 0 env(safe-area-inset-bottom); z-index: 20; border-top: 1px solid rgba(255,255,255,.08); }
     .side .brand, .side .live, .side-foot { display: none; }
-    nav.tabs { grid-template-columns: repeat(5, 1fr); gap: 0; }
-    nav.tabs button { flex-direction: column; gap: 3px; padding: 9px 2px 8px; border-radius: 0; font-size: 11px; position: relative; justify-content: center; }
+    nav.tabs { grid-template-columns: repeat(6, 1fr); gap: 0; }
+    nav.tabs button { flex-direction: column; gap: 3px; padding: 9px 1px 8px; border-radius: 0; font-size: 10.5px; position: relative; justify-content: center; }
     nav.tabs button:hover { background: none; }
     nav.tabs button[aria-selected="true"] { background: none; color: #fff; }
     nav.tabs button[aria-selected="true"] svg { stroke: #9DB0FF; }
@@ -246,6 +263,7 @@
       <button role="tab" data-tab="questions"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M10 9.5a2 2 0 1 1 2.7 1.9c-.5.2-.7.6-.7 1.1v.5M12 15.5v.01"/></svg><span class="lb">Асуултууд</span><span id="qBadge" class="badge" hidden></span></button>
       <button role="tab" data-tab="stats"><svg viewBox="0 0 24 24"><path d="M5 20V11M11 20V5M17 20v-6M3 20h18"/></svg><span class="lb">Статистик</span></button>
       <button role="tab" data-tab="test"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5.5 9.5A2 2 0 0 0 6.2 21.5h11.6a2 2 0 0 0 1.7-3L14 9V3"/><path d="M7 15h10"/></svg><span class="lb">Турших</span></button>
+      <button role="tab" data-tab="admins"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14a6.5 6.5 0 0 1 3 6"/></svg><span class="lb">Админууд</span></button>
     </nav>
     <div class="side-foot">
       <div><b id="sideTotal">—</b>идэвхтэй мэдээлэл санд байна</div>
@@ -339,6 +357,22 @@
         <div class="sources" id="bySource"></div>
       </div>
       <div class="bar"><button class="link danger" id="logoutAllBtn">Бүх төхөөрөмжөөс гарах</button></div>
+    </section>
+
+    <section id="tab-admins" hidden>
+      <div class="head"><div class="grow"><h1>Админууд</h1><p>Админ ботын хувийн чатаар болон энэ самбараар мэдээлэл нэмж, засаж, устгаж чадна. Итгэлтэй хүнээ л нэмээрэй.</p></div></div>
+      <div class="panel" id="adminAdd" hidden>
+        <h2>Шинэ админ нэмэх</h2>
+        <p class="hint">Тэр хүн ботод хувийн чатаар /start гэж бичихэд гарах «Таны Telegram ID» дугаарыг энд оруулна.</p>
+        <div class="row admin-form">
+          <input id="admId" class="field" type="text" inputmode="numeric" autocomplete="off" placeholder="Telegram ID, жишээ нь 123456789">
+          <input id="admName" class="field short" type="text" autocomplete="off" placeholder="Нэр (заавал биш)">
+          <button class="btn primary" id="admAddBtn">Админ нэмэх</button>
+        </div>
+        <p class="hint" id="admMsg" hidden></p>
+      </div>
+      <p class="hint" id="adminReadonly" hidden>Админ нэмэх, хасах эрх зөвхөн үндсэн админд бий.</p>
+      <div class="ledger" id="adminList"></div>
     </section>
 
     <section id="tab-test" hidden>
@@ -676,6 +710,59 @@
     api("/logout-all", { method: "POST" }).then(function () { location.href = "/admin"; }).catch(function (e) { toast(e.message); });
   });
 
+  // ---------- Админууд ----------
+  loaders.admins = function () {
+    return api("/admins").then(renderAdmins).catch(function (e) { toast(e.message); });
+  };
+  function renderAdmins(d) {
+    $("adminAdd").hidden = !d.canManage;
+    $("adminReadonly").hidden = d.canManage;
+    var box = $("adminList"); box.innerHTML = "";
+    d.owners.forEach(function (a) { box.appendChild(adminRow(a, true, d)); });
+    d.admins.forEach(function (a) { box.appendChild(adminRow(a, false, d)); });
+  }
+  function adminRow(a, owner, d) {
+    var name = a.name || "Нэр тодорхойгүй";
+    var meta = (owner ? "Үндсэн админ" : "Админ") + " · ID " + a.id + (a.added_at ? " · " + fmtDate(a.added_at) + "-нд нэмсэн" : "");
+    var acts = null;
+    if (!owner && d.canManage) {
+      acts = el("button", { class: "link danger", text: "Хасах", onclick: function (ev) { removeAdmin(a, ev.currentTarget); } });
+    }
+    return el("div", { class: "adm" + (owner ? " owner" : "") }, [
+      el("div", { class: "av", text: (a.name || "?").trim().charAt(0).toUpperCase() || "?" }),
+      el("div", {}, [
+        el("div", { class: "nm" }, [name, a.id === d.me ? el("small", { text: "та" }) : null]),
+        el("div", { class: "meta", text: meta })
+      ]),
+      acts
+    ]);
+  }
+  function removeAdmin(a, btn) {
+    if (btn.getAttribute("data-confirm") !== "1") {
+      btn.setAttribute("data-confirm", "1"); btn.textContent = "Хасах уу? Дахин дарна уу";
+      setTimeout(function () { if (btn.isConnected) { btn.removeAttribute("data-confirm"); btn.textContent = "Хасах"; } }, 4000);
+      return;
+    }
+    busy(btn, true, "Хасаж байна");
+    api("/admins/" + a.id, { method: "DELETE" }).then(function () { toast((a.name || a.id) + "-ийг админаас хаслаа"); loaders.admins(); })
+      .catch(function (e) { busy(btn, false); toast(e.message); });
+  }
+  function addAdmin() {
+    var id = $("admId").value.replace(/\s+/g, ""), b = $("admAddBtn"), m = $("admMsg");
+    m.hidden = true; m.className = "hint";
+    if (!/^\d{5,15}$/.test(id)) { m.hidden = false; m.classList.add("warn"); m.textContent = "Telegram ID зөвхөн тооноос бүрдэнэ. Жишээ нь 123456789"; return; }
+    busy(b, true, "Нэмж байна");
+    api("/admins", { method: "POST", body: { id: id, name: $("admName").value.trim() } }).then(function (r) {
+      busy(b, false); $("admId").value = ""; $("admName").value = "";
+      m.hidden = false;
+      if (r.notified) { m.classList.add("ok"); m.textContent = "Нэмлээ. Ботоос тэр хүнд мэдэгдэл очлоо."; }
+      else { m.classList.add("warn"); m.textContent = "Нэмлээ, гэхдээ мэдэгдэл очсонгүй. Тэр хүн ботод хувийн чатаар /start гэж бичээгүй, эсвэл ID буруу байж магадгүй. ID-г дахин шалгаарай."; }
+      loaders.admins();
+    }).catch(function (e) { busy(b, false); m.hidden = false; m.classList.add("warn"); m.textContent = e.message; });
+  }
+  $("admAddBtn").addEventListener("click", addAdmin);
+  $("admId").addEventListener("keydown", function (e) { if (e.key === "Enter") addAdmin(); });
+
   // ---------- Турших ----------
   function ask() {
     var q = $("testQ").value.trim(); if (!q) return;
@@ -697,6 +784,7 @@
   function refreshMe() {
     return api("/me").then(function (d) {
       state.sources = d.sources; state.today = d.today; setBadge(d.unanswered);
+      $("logoutAllBtn").hidden = !d.owner;
       $("sideTotal").textContent = d.entries.live;
       var sel = $("sourceFilter");
       if (sel.options.length === 1) Object.keys(d.sources).forEach(function (k) { sel.appendChild(el("option", { value: k, text: d.sources[k] })); });
@@ -704,7 +792,7 @@
   }
   refreshMe().then(function () {
     var tab = (location.hash || "#entries").slice(1);
-    showTab(["entries", "add", "questions", "stats", "test"].indexOf(tab) >= 0 ? tab : "entries");
+    showTab(["entries", "add", "questions", "stats", "test", "admins"].indexOf(tab) >= 0 ? tab : "entries");
   }).catch(function (e) { toast(e.message); });
 })();
 </script>

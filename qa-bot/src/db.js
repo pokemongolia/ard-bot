@@ -262,6 +262,29 @@ export async function pruneQuestions(env) {
   await env.DB.prepare("DELETE FROM questions WHERE at < ?").bind(before).run();
 }
 
+// ---------------- нэмэлт админууд ----------------
+// Үндсэн админ нь Cloudflare-ийн ADMIN_IDS-д бичигдсэн хүмүүс. Удирдлагын самбараас нэмсэн
+// бусад админуудыг энд (meta.admins) хадгална: [{ id, name, added_at, added_by }]
+let adminCache = { at: 0, list: null };
+export async function listAdmins(env, fresh = false) {
+  if (!fresh && adminCache.list && Date.now() - adminCache.at < 15_000) return adminCache.list;
+  await ensureSchema(env);
+  let list = [];
+  try {
+    list = JSON.parse((await getMeta(env, "admins")) || "[]");
+    if (!Array.isArray(list)) list = [];
+  } catch {
+    list = [];
+  }
+  adminCache = { at: Date.now(), list };
+  return list;
+}
+
+export async function saveAdmins(env, list) {
+  await setMeta(env, "admins", JSON.stringify(list));
+  adminCache = { at: Date.now(), list };
+}
+
 // ---------------- ярианы санах ой ----------------
 /** Тухайн хүний тухайн чат дахь sinceMs-ээс хойшхи сүүлийн limit асуулт/хариулт (хуучнаас шинэ рүү). */
 export async function recentTurns(env, chat, uid, sinceMs, limit = 4) {

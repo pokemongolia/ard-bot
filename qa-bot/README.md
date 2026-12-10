@@ -36,7 +36,7 @@ Settings → Variables and Secrets (бүгдийг **Secret** төрлөөр):
 | `WEBHOOK_SECRET` | (заавал биш) байхгүй бол BOT_TOKEN-оос автоматаар үүснэ |
 | `GEMINI_API_KEY` | aistudio.google.com-ын түлхүүр |
 | `GITHUB_TOKEN` | `ard-bot` репод **Contents: Read and write** эрхтэй fine-grained токен |
-| `ADMIN_IDS` | админы Telegram ID (ботод `/start` гэж бичихэд харагдана), олон бол таслалаар |
+| `ADMIN_IDS` | үндсэн админы Telegram ID (ботод `/start` гэж бичихэд харагдана), олон бол таслалаар. Бусад админыг удирдлагын самбарын "Админууд" хэсгээс нэмнэ |
 
 Дараа нь хөтчөөр `https://<worker-хаяг>/setup` нээнэ. Тохиргооны байдлыг харуулж, webhook-ийг тохируулна.
 

@@ -268,7 +268,7 @@ async function handleUpdate(update, env) {
 
   const me = await getMe(env);
   const isPrivate = msg.chat.type === "private";
-  const isAdmin = adminIds(env).includes(String(msg.from.id));
+  const isAdmin = await isAdminUser(env, msg.from.id);
 
   if (isPrivate) {
     try {
@@ -1345,6 +1345,18 @@ async function secretOf(env) {
   return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 48);
 }
 
+/** Үндсэн админ (ADMIN_IDS) эсвэл самбараас нэмсэн админ мөн эсэх */
+async function isAdminUser(env, id) {
+  if (adminIds(env).includes(String(id))) return true;
+  if (!db.hasDb(env)) return false;
+  try {
+    return (await db.listAdmins(env)).some((a) => a.id === String(id));
+  } catch (e) {
+    console.warn("admins:", e);
+    return false;
+  }
+}
+
 function adminIds(env) {
   return String(env.ADMIN_IDS || "")
     .split(",")
@@ -1393,6 +1405,7 @@ const adminDeps = {
   fetchPage,
   sendDailyReport,
   adminIds,
+  tg,
   secretOf,
   todayUB,
   truncate,
