@@ -4,6 +4,7 @@
  * entries   – ботын хариулахдаа ашиглах мэдээлэл
  * questions – ирсэн асуултууд (статистик, хариулж чадаагүй асуултын жагсаалт)
  * meta      – тохиргоо, хувилбарын тоолуур гэх мэт
+ * convo     – хүн бүрийн сүүлийн асуулт/хариулт (ярианы санах ой, 1 хоног хадгална)
  */
 
 const SCHEMA = [
@@ -28,6 +29,15 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS questions_status_at ON questions(status, at)`,
   `CREATE INDEX IF NOT EXISTS questions_at ON questions(at)`,
   `CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)`,
+  `CREATE TABLE IF NOT EXISTS convo (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat TEXT NOT NULL,
+    uid TEXT NOT NULL,
+    q TEXT NOT NULL,
+    a TEXT NOT NULL,
+    ts INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS convo_user ON convo(chat, uid, ts)`,
 ];
 
 export const SOURCES = {
@@ -250,6 +260,30 @@ export async function markReported(env, marks) {
 export async function pruneQuestions(env) {
   const before = new Date(Date.now() + 8 * 3600_000 - 90 * 86400_000).toISOString().slice(0, 10);
   await env.DB.prepare("DELETE FROM questions WHERE at < ?").bind(before).run();
+}
+
+// ---------------- ярианы санах ой ----------------
+/** Тухайн хүний тухайн чат дахь sinceMs-ээс хойшхи сүүлийн limit асуулт/хариулт (хуучнаас шинэ рүү). */
+export async function recentTurns(env, chat, uid, sinceMs, limit = 4) {
+  await ensureSchema(env);
+  const { results } = await env.DB.prepare(
+    "SELECT q, a, ts FROM convo WHERE chat = ? AND uid = ? AND ts >= ? ORDER BY ts DESC, id DESC LIMIT ?",
+  )
+    .bind(String(chat), String(uid), sinceMs, limit)
+    .all();
+  return (results || []).reverse();
+}
+
+export async function addTurn(env, { chat, uid, q, a }) {
+  await ensureSchema(env);
+  await env.DB.prepare("INSERT INTO convo (chat, uid, q, a, ts) VALUES (?, ?, ?, ?, ?)")
+    .bind(String(chat), String(uid), String(q).slice(0, 300), String(a).slice(0, 500), Date.now())
+    .run();
+}
+
+export async function pruneConvo(env) {
+  await ensureSchema(env);
+  await env.DB.prepare("DELETE FROM convo WHERE ts < ?").bind(Date.now() - 86400_000).run();
 }
 
 // ---------------- туслах ----------------
