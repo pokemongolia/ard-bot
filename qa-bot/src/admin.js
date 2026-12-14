@@ -276,7 +276,8 @@ async function api(request, env, deps, url, session) {
     if (!q) return json({ error: "Асуултаа бичнэ үү." }, 400);
     const kb = await deps.loadKb(env);
     if (!kb.entries.length) return json({ answer: "Мэдээллийн сан хоосон байна.", used: 0, total: 0 });
-    const ctx = deps.selectContext(kb, q);
+    const price = deps.isPriceQuestion(q) ? await deps.fetchArdPrice() : null;
+    const ctx = (price ? deps.livePriceBlock(price) + "\n\n" : "") + deps.selectContext(kb, q);
     const used = (ctx.match(/\n---\n/g) || []).length;
     let answer = await deps.askGemini(env, ctx, q, "Админ (туршилт)");
     const noinfo = /^\s*\[NOINFO\]/i.test(answer);
