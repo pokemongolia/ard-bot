@@ -182,6 +182,35 @@
   .sources .track i { display: block; height: 100%; background: currentColor; border-radius: 4px; }
   .sources b { text-align: right; font-family: var(--display); color: var(--text); }
 
+  /* Давхардал / зөрчил */
+  .notice { margin-top: 10px; border-radius: 12px; padding: 12px 14px; background: var(--saffron-soft); font-size: 14px; line-height: 1.45; }
+  .notice.dup { background: var(--sky-soft); }
+  .notice .ttl { font-weight: 650; display: block; }
+  .notice .why { margin: 2px 0 0; }
+  .notice .old { margin: 8px 0 4px; padding: 6px 0 6px 12px; border-left: 3px solid rgba(154,91,0,.35); color: var(--muted); white-space: pre-wrap; word-break: break-word; font-size: 13.5px; }
+  .notice.dup .old { border-left-color: rgba(45,75,216,.3); }
+  .notice .old b { color: var(--text); font-family: var(--display); }
+  .notice label { display: flex; gap: 8px; align-items: flex-start; margin-top: 6px; cursor: pointer; }
+  .notice input { accent-color: var(--sky); margin-top: 3px; flex: none; }
+  .item.skipped textarea { opacity: .45; }
+  .checking { font-size: 13.5px; color: var(--muted); margin: 0 0 12px; }
+
+  /* Ботын хариулт хянах */
+  .qmodes { margin-bottom: 16px; }
+  .qmodes .cnt { font-weight: 500; opacity: .75; margin-left: 4px; }
+  .q.answered { border-left-color: var(--pasture); }
+  .q .bot { background: var(--bg); border-radius: 12px; padding: 10px 14px; margin: 0 0 12px; font-size: 15px; white-space: pre-wrap; word-break: break-word; }
+  .q .bot small { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 2px; font-weight: 600; }
+  .q .fix { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); }
+  .q .fix .lbl { font-size: 13.5px; font-weight: 600; margin: 0 0 6px; }
+  .rel { margin: 0 0 14px; }
+  .rel label { display: grid; grid-template-columns: 20px 1fr; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13.5px; cursor: pointer; }
+  .rel label:first-child { border-top: 0; }
+  .rel input { accent-color: var(--rust); margin-top: 2px; }
+  .rel .t { white-space: pre-wrap; word-break: break-word; color: var(--muted); }
+  .rel .t b { color: var(--text); font-family: var(--display); }
+  .review-bar { display: flex; align-items: center; gap: 12px; margin: -4px 0 14px; flex-wrap: wrap; }
+
   /* Админууд */
   .admin-form { margin-top: 14px; }
   .admin-form .field { flex: 1 1 220px; width: auto; }
@@ -331,13 +360,21 @@
           <h2 id="previewTitle">Хадгалах мэдээлэл</h2>
           <button class="btn primary" id="saveBtn">Санд хадгалах</button>
         </div>
+        <p class="checking" id="checkNote"></p>
         <div class="hint" style="margin:0 0 12px">Текстийг засах, дуусах огноо өөрчлөх, хэрэггүйг нь хасах боломжтой.</div>
         <div class="ledger" id="previewList"></div>
       </div>
     </section>
 
     <section id="tab-questions" hidden>
-      <div class="head"><div class="grow"><h1>Хариулаагүй асуултууд</h1><p>Бот эдгээрт хариулж чадаагүй. Хариултыг нь бичиж хадгалбал санд нэмэгдэж, дараагийн удаа бот хариулна.</p></div></div>
+      <div class="head"><div class="grow"><h1>Асуултууд</h1><p id="qIntro">Бот эдгээрт хариулж чадаагүй. Хариултыг нь бичиж хадгалбал санд нэмэгдэж, дараагийн удаа бот хариулна.</p></div></div>
+      <div class="modes qmodes" id="qMode">
+        <button data-q="unanswered" aria-pressed="true">Хариулаагүй<span class="cnt" id="qCntUn"></span></button>
+        <button data-q="answered" aria-pressed="false">Бот хариулсан<span class="cnt" id="qCntAns"></span></button>
+      </div>
+      <div class="review-bar" id="reviewBar" hidden>
+        <button class="link" id="reviewAllBtn">Бүгдийг зөв гэж тэмдэглэх</button>
+      </div>
       <div id="questionsList"></div>
     </section>
 
@@ -578,39 +615,84 @@
     }
     busy(btn, true, "AI уншиж байна"); $("extractStatus").textContent = "";
     req.then(function (d) {
-      busy(btn, false);
-      if (!d.items || !d.items.length) { $("preview").hidden = true; $("extractStatus").textContent = "Хадгалах мэдээлэл олдсонгүй. Илүү тодорхой текст оруулна уу."; return; }
-      state.preview = d; renderPreview();
+      if (!d.items || !d.items.length) { busy(btn, false); $("preview").hidden = true; $("extractStatus").textContent = "Хадгалах мэдээлэл олдсонгүй. Илүү тодорхой текст оруулна уу."; return; }
+      busy(btn, true, "Сантай тулгаж байна");
+      return api("/check", { method: "POST", body: { items: d.items, url: d.url || null } })
+        .then(function (c) { return c; }, function () { return { checked: false }; })
+        .then(function (c) {
+          busy(btn, false);
+          d.checked = Boolean(c.checked);
+          d.items.forEach(function (it, i) {
+            var r = c.results && c.results[i];
+            it.check = r && r.status !== "new" ? r : null;
+            it.action = !it.check ? "add" : it.check.status === "duplicate" ? "skip" : "replace";
+          });
+          state.preview = d; renderPreview();
+        });
     }).catch(function (err) { busy(btn, false); $("extractStatus").textContent = err.message; });
   });
 
+  function previewTitle() {
+    var d = state.preview, n = d.items.filter(function (it) { return it.action !== "skip"; }).length;
+    var flagged = d.items.filter(function (it) { return it.check; }).length;
+    $("previewTitle").textContent = n + " мэдээлэл хадгалахад бэлэн";
+    $("checkNote").textContent = !d.checked ? "Давхардлыг шалгаж чадсангүй. Хадгалахаас өмнө санг өөрөө харна уу."
+      : flagged ? flagged + " мэдээлэл санд байгаатай давхардсан эсвэл зөрчилдөж байна. Доороос шийдвэрээ сонгоно уу."
+      : "Сантай тулгалаа: давхардсан, зөрчилтэй мэдээлэл алга.";
+  }
+  function noticeFor(it, i, row) {
+    var c = it.check; if (!c) return null;
+    var dup = c.status === "duplicate", name = "act" + i;
+    function opt(val, label) {
+      var r = el("input", { type: "radio", name: name, value: val });
+      r.checked = it.action === val;
+      r.addEventListener("change", function () { it.action = val; row.classList.toggle("skipped", val === "skip"); previewTitle(); });
+      return el("label", {}, [r, el("span", { text: label })]);
+    }
+    var olds = c.olds.map(function (o) {
+      return el("div", { class: "old" }, [el("b", { text: "#" + o.id }), " · " + fmtDate(o.created_at) + (o.expires_at ? " · " + fmtDate(o.expires_at) + " хүртэл" : "") + "\n" + o.text]);
+    });
+    return el("div", { class: "notice" + (dup ? " dup" : "") }, [
+      el("span", { class: "ttl", text: dup ? "Санд аль хэдийн байгаа бололтой" : "Өмнөх мэдээлэлтэй зөрчилдөж байна" }),
+      c.reason ? el("p", { class: "why", text: c.reason }) : null
+    ].concat(olds, dup
+      ? [opt("skip", "Нэмэхгүй"), opt("add", "Ямар ч байсан нэмэх")]
+      : [opt("replace", "Хуучныг идэвхгүй болгож, шинийг нэмэх"), opt("add", "Хоёуланг нь үлдээх"), opt("skip", "Шинийг нэмэхгүй")]));
+  }
   function renderPreview() {
     var d = state.preview, box = $("previewList"); box.innerHTML = "";
     $("preview").hidden = false;
-    $("previewTitle").textContent = d.items.length + " мэдээлэл хадгалахад бэлэн";
+    previewTitle();
     d.items.forEach(function (it, i) {
       var ta = el("textarea", { class: "field", style: "min-height:84px" }); ta.value = it.text;
       ta.addEventListener("input", function () { it.text = ta.value; });
       var exp = el("input", { class: "field", type: "date", value: it.expires || "" });
       exp.addEventListener("change", function () { it.expires = exp.value || null; });
-      box.appendChild(el("div", { class: "item" }, [
-        el("div", { class: "n", text: String(i + 1) }),
-        el("div", {}, [ta, el("div", { class: "row" }, [
-          el("span", { text: "Дуусах огноо" }), exp,
-          el("button", { class: "link danger", text: "Хасах", onclick: function () { d.items.splice(i, 1); if (!d.items.length) { $("preview").hidden = true; return; } renderPreview(); } })
-        ])])
-      ]));
+      var body = el("div", {}, [ta, el("div", { class: "row" }, [
+        el("span", { text: "Дуусах огноо" }), exp,
+        el("button", { class: "link danger", text: "Хасах", onclick: function () { d.items.splice(i, 1); if (!d.items.length) { $("preview").hidden = true; return; } renderPreview(); } })
+      ])]);
+      var row = el("div", { class: "item" + (it.action === "skip" ? " skipped" : "") }, [el("div", { class: "n", text: String(i + 1) }), body]);
+      var nt = noticeFor(it, i, row); if (nt) body.appendChild(nt);
+      box.appendChild(row);
     });
     $("preview").scrollIntoView({ behavior: "smooth", block: "start" });
   }
   $("saveBtn").addEventListener("click", function () {
     var d = state.preview, btn = $("saveBtn");
     if (!d || !d.items.length) return;
+    var items = d.items.filter(function (it) { return it.action !== "skip"; });
+    var deact = [];
+    items.forEach(function (it) { if (it.action === "replace" && it.check) deact = deact.concat(it.check.ids); });
+    if (!items.length) { toast("Нэмэх мэдээлэл алга. Бүгд санд аль хэдийн байна."); state.preview = null; $("preview").hidden = true; return; }
     busy(btn, true, "Хадгалж байна");
-    api("/entries", { method: "POST", body: { items: d.items, source: d.source, url: d.url, replaceUrl: Boolean(d.url) } })
+    api("/entries", { method: "POST", body: {
+      items: items.map(function (it) { return { text: it.text, expires: it.expires }; }),
+      source: d.source, url: d.url, replaceUrl: Boolean(d.url), deactivate: deact
+    } })
       .then(function (r) {
         busy(btn, false);
-        toast(d.items.length + " мэдээлэл хадгаллаа" + (r.removed ? ", өмнөх " + r.removed + "-ийг шинэчиллээ" : ""));
+        toast(items.length + " мэдээлэл хадгаллаа" + (r.removed ? ", өмнөх " + r.removed + "-ийг шинэчиллээ" : "") + (r.deactivated ? ", хуучин " + r.deactivated + "-ийг идэвхгүй болголоо" : ""));
         state.preview = null; $("preview").hidden = true;
         ["addText", "addFileNote", "addUrl", "addUrlNote"].forEach(function (id) { $(id).value = ""; });
         $("addFile").value = ""; $("dropName").textContent = dropText;
@@ -620,9 +702,92 @@
   });
 
   // ---------- Асуултууд ----------
+  state.qmode = "unanswered";
   loaders.questions = function () {
-    return api("/questions?status=unanswered").then(function (d) { renderQuestions(d.questions); }).catch(function (e) { toast(e.message); });
+    var m = state.qmode;
+    document.querySelectorAll("#qMode button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-q") === m)); });
+    $("qIntro").textContent = m === "answered"
+      ? "Ботын өгсөн хариултууд. Буруу хариулсан бол \"Засах\" дарж зөвийг нь бичнэ үү. Зөв бол \"Зөв\" дарж жагсаалтаас хасна."
+      : "Бот эдгээрт хариулж чадаагүй. Хариултыг нь бичиж хадгалбал санд нэмэгдэж, дараагийн удаа бот хариулна.";
+    $("reviewBar").hidden = true;
+    return api("/questions?status=" + m).then(function (d) {
+      if (state.qmode !== m) return;
+      if (m === "answered") renderAnswered(d.questions); else renderQuestions(d.questions);
+    }).catch(function (e) { toast(e.message); });
   };
+  $("qMode").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button"); if (!b) return;
+    state.qmode = b.getAttribute("data-q"); loaders.questions();
+  });
+  $("reviewAllBtn").addEventListener("click", function () {
+    var b = $("reviewAllBtn");
+    if (b.getAttribute("data-confirm") !== "1") { b.setAttribute("data-confirm", "1"); b.textContent = "Итгэлтэй байна уу? Дахин дарна уу"; setTimeout(function () { b.removeAttribute("data-confirm"); b.textContent = "Бүгдийг зөв гэж тэмдэглэх"; }, 4000); return; }
+    busy(b, true, "");
+    api("/questions/review-all", { method: "POST" }).then(function (r) { busy(b, false); b.removeAttribute("data-confirm"); b.textContent = "Бүгдийг зөв гэж тэмдэглэх"; toast(r.n + " хариултыг хянасан гэж тэмдэглэлээ"); loaders.questions(); refreshMe(); })
+      .catch(function (e) { busy(b, false); toast(e.message); });
+  });
+
+  function renderAnswered(qs) {
+    var box = $("questionsList"); box.innerHTML = "";
+    $("qCntAns").textContent = qs.length ? " " + qs.length : "";
+    $("reviewBar").hidden = !qs.length;
+    if (!qs.length) { box.appendChild(el("div", { class: "ledger" }, [el("div", { class: "empty" }, [el("b", { text: "Хянах хариулт алга" }), "Бот шинээр хариулт өгөхөд энд харагдана."])])); return; }
+    qs.slice(0, 150).forEach(function (q) {
+      var card, fix = null;
+      var okBtn = el("button", { class: "btn", text: "Зөв" });
+      var fixBtn = el("button", { class: "btn primary", text: "Засах" });
+      okBtn.addEventListener("click", function () {
+        busy(okBtn, true, "");
+        api("/questions/" + q.id, { method: "POST", body: { action: "ok" } }).then(function () { card.remove(); refreshMe(); if (!$("questionsList").querySelector(".q")) loaders.questions(); })
+          .catch(function (e) { busy(okBtn, false); toast(e.message); });
+      });
+      fixBtn.addEventListener("click", function () {
+        if (fix) { fix.remove(); fix = null; return; }
+        fix = el("div", { class: "fix" }, [el("p", { class: "lbl", text: "Холбоотой мэдээллийг хайж байна…" })]);
+        card.appendChild(fix);
+        api("/related?q=" + encodeURIComponent(q.q) + "&a=" + encodeURIComponent(q.a || "")).then(function (r) { fillFix(fix, q, r.entries, card); })
+          .catch(function () { fillFix(fix, q, [], card); });
+      });
+      card = el("div", { class: "q answered" }, [
+        el("h3", { text: q.q.replace(/^[?？\s]+/, "") }),
+        el("div", { class: "who" }, [q.who ? el("span", { text: q.who }) : null, el("span", { text: fmtDate(q.at) + " " + q.at.slice(11, 16) })]),
+        el("div", { class: "bot" }, [el("small", { text: "Ботын хариулт" }), q.a || "(хариулт хадгалагдаагүй)"]),
+        el("div", { class: "row" }, [okBtn, fixBtn])
+      ]);
+      box.appendChild(card);
+    });
+  }
+  function fillFix(fix, q, entries, card) {
+    fix.innerHTML = "";
+    var picked = {};
+    if (entries.length) {
+      fix.appendChild(el("p", { class: "lbl", text: "Бот эдгээр мэдээллээс хариулсан байж магадгүй. Буруу мэдээллийг сонговол идэвхгүй болно:" }));
+      fix.appendChild(el("div", { class: "rel" }, entries.map(function (e) {
+        var cb = el("input", { type: "checkbox" });
+        cb.addEventListener("change", function () { picked[e.id] = cb.checked; });
+        return el("label", {}, [cb, el("span", { class: "t" }, [el("b", { text: "#" + e.id }), " · " + fmtDate(e.created_at) + "\n" + e.text])]);
+      })));
+    }
+    var ta = el("textarea", { class: "field", style: "min-height:76px", placeholder: "Зөв хариултыг энд бичнэ үү" });
+    var exp = el("input", { class: "field", type: "date", title: "Дуусах огноо (заавал биш)" });
+    var save = el("button", { class: "btn primary", text: "Засвар хадгалах" });
+    save.addEventListener("click", function () {
+      if (!ta.value.trim()) { ta.focus(); return toast("Зөв хариултаа бичнэ үү."); }
+      var deact = Object.keys(picked).filter(function (k) { return picked[k]; }).map(Number);
+      busy(save, true, "Хадгалж байна");
+      api("/questions/" + q.id, { method: "POST", body: { action: "correct", answer: ta.value, expires: exp.value || null, deactivate: deact } })
+        .then(function (r) {
+          toast("Засварыг санд нэмлээ" + (r.deactivated ? ", буруу " + r.deactivated + " мэдээллийг идэвхгүй болголоо" : "") + ".");
+          card.remove(); refreshMe(); if (!$("questionsList").querySelector(".q")) loaders.questions();
+        })
+        .catch(function (e) { busy(save, false); toast(e.message); });
+    });
+    fix.appendChild(el("p", { class: "lbl", text: "Зөв хариулт" }));
+    fix.appendChild(ta);
+    fix.appendChild(el("div", { class: "row" }, [el("span", { class: "muted", style: "font-size:13px", text: "Дуусах огноо (заавал биш)" }), exp]));
+    fix.appendChild(el("div", { class: "row" }, [save]));
+    ta.focus();
+  }
   function renderQuestions(qs) {
     var groups = {}, order = [];
     qs.forEach(function (q) {
@@ -632,6 +797,7 @@
     });
     var box = $("questionsList"); box.innerHTML = "";
     setBadge(order.length);
+    $("qCntUn").textContent = order.length ? " " + order.length : "";
     if (!order.length) { box.appendChild(el("div", { class: "ledger" }, [el("div", { class: "empty" }, [el("b", { text: "Бүх асуултад хариулсан" }), "Шинэ асуулт ирвэл энд харагдана."])])); return; }
     order.forEach(function (k) {
       var g = groups[k], q = g.first, people = Object.keys(g.who);
@@ -784,6 +950,8 @@
   function refreshMe() {
     return api("/me").then(function (d) {
       state.sources = d.sources; state.today = d.today; setBadge(d.unanswered);
+      $("qCntUn").textContent = d.unanswered ? " " + d.unanswered : "";
+      $("qCntAns").textContent = d.review ? " " + d.review : "";
       $("logoutAllBtn").hidden = !d.owner;
       $("sideTotal").textContent = d.entries.live;
       var sel = $("sourceFilter");

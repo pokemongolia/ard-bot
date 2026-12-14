@@ -58,6 +58,12 @@ export function hasDb(env) {
 export async function ensureSchema(env) {
   if (schemaReady) return;
   await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)));
+  // Хуучин санд ботын хариултын багана байхгүй бол нэмнэ (байвал алдаа өгөхийг үл тооно)
+  try {
+    await env.DB.prepare("ALTER TABLE questions ADD COLUMN a TEXT").run();
+  } catch {
+    /* багана аль хэдийн байна */
+  }
   schemaReady = true;
 }
 
@@ -170,6 +176,25 @@ export async function updateEntry(env, id, { text, expires_at, active, url }) {
   return getEntry(env, id);
 }
 
+/** Ботын хариултыг хянаж дууссан гэж тэмдэглэнэ (answered → ok). */
+export async function markAllAnsweredOk(env) {
+  await ensureSchema(env);
+  const r = await env.DB.prepare("UPDATE questions SET status = 'ok' WHERE status = 'answered'").run();
+  return r.meta?.changes || 0;
+}
+
+/** Хэд хэдэн мэдээллийг идэвхгүй болгоно (устгахгүй, самбараас буцааж идэвхжүүлж болно). */
+export async function deactivateEntries(env, ids) {
+  await ensureSchema(env);
+  const list = [...new Set((ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 50);
+  if (!list.length) return 0;
+  const now = nowUB();
+  const res = await env.DB.batch(list.map((id) => env.DB.prepare("UPDATE entries SET active = 0, updated_at = ? WHERE id = ? AND active = 1").bind(now, id)));
+  const n = res.reduce((s, r) => s + (r.meta?.changes || 0), 0);
+  if (n) await bumpVersion(env);
+  return n;
+}
+
 export async function deleteEntry(env, id) {
   await ensureSchema(env);
   const cur = await getEntry(env, id);
@@ -185,27 +210,30 @@ export async function hasUrl(env, url) {
 }
 
 // ---------------- questions ----------------
-export async function logQuestion(env, { q, who, chat, status }) {
+export async function logQuestion(env, { q, who, chat, status, a = null }) {
   await ensureSchema(env);
-  await env.DB.prepare("INSERT INTO questions (q, who, chat, at, status) VALUES (?, ?, ?, ?, ?)")
-    .bind(String(q).slice(0, 500), who || null, chat ? String(chat) : null, nowUB(), status)
+  await env.DB.prepare("INSERT INTO questions (q, who, chat, at, status, a) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(String(q).slice(0, 500), who || null, chat ? String(chat) : null, nowUB(), status, a ? String(a).slice(0, 800) : null)
     .run();
 }
 
 export async function listQuestions(env, status = "unanswered", limit = 300) {
   await ensureSchema(env);
-  const { results } = await env.DB.prepare("SELECT id, q, who, at, status FROM questions WHERE status = ? ORDER BY id DESC LIMIT ?")
+  const { results } = await env.DB.prepare("SELECT id, q, a, who, at, status FROM questions WHERE status = ? ORDER BY id DESC LIMIT ?")
     .bind(status, limit)
     .all();
   return results;
 }
 
+/**
+ * Асуултын төлөвийг өөрчилнө. Ижил төлөвтэй ижил асуултуудыг (жижиг үсгээр) хамт шийдвэрлэнэ.
+ * unanswered → resolved | ignored;  answered → ok (зөв) | corrected (засварласан)
+ */
 export async function setQuestionStatus(env, id, status) {
   await ensureSchema(env);
   const q = await env.DB.prepare("SELECT * FROM questions WHERE id = ?").bind(id).first();
   if (!q) return null;
-  // Ижил асуултууд (жижиг үсгээр) бүгдийг хамт шийдвэрлэнэ
-  await env.DB.prepare("UPDATE questions SET status = ? WHERE status = 'unanswered' AND lower(q) = lower(?)").bind(status, q.q).run();
+  await env.DB.prepare("UPDATE questions SET status = ? WHERE status = ? AND lower(q) = lower(?)").bind(status, q.status, q.q).run();
   await env.DB.prepare("UPDATE questions SET status = ? WHERE id = ?").bind(status, id).run();
   return q;
 }
@@ -214,7 +242,7 @@ export async function questionStats(env, days = 14) {
   await ensureSchema(env);
   const since = new Date(Date.now() + 8 * 3600_000 - (days - 1) * 86400_000).toISOString().slice(0, 10);
   const { results } = await env.DB.prepare(
-    "SELECT substr(at, 1, 10) AS day, SUM(CASE WHEN status = 'answered' THEN 1 ELSE 0 END) AS answered, SUM(CASE WHEN status <> 'answered' THEN 1 ELSE 0 END) AS unanswered FROM questions WHERE at >= ? GROUP BY day ORDER BY day",
+    "SELECT substr(at, 1, 10) AS day, SUM(CASE WHEN status IN ('answered', 'ok', 'corrected') THEN 1 ELSE 0 END) AS answered, SUM(CASE WHEN status IN ('answered', 'ok', 'corrected') THEN 0 ELSE 1 END) AS unanswered FROM questions WHERE at >= ? GROUP BY day ORDER BY day",
   )
     .bind(since)
     .all();

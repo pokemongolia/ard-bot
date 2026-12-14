@@ -168,7 +168,8 @@ async function api(request, env, deps, url, session) {
   if (path === "/me" && method === "GET") {
     const counts = await db.countEntries(env);
     const un = await db.listQuestions(env, "unanswered", 1000);
-    return json({ admin: session.u, owner: session.owner, entries: counts, unanswered: un.length, sources: db.SOURCES, today: db.todayUB() });
+    const review = await db.listQuestions(env, "answered", 1000);
+    return json({ admin: session.u, owner: session.owner, entries: counts, unanswered: un.length, review: review.length, sources: db.SOURCES, today: db.todayUB() });
   }
 
   if (path === "/entries" && method === "GET") {
@@ -183,7 +184,24 @@ async function api(request, env, deps, url, session) {
     if (!items.length) return json({ error: "Хадгалах мэдээлэл алга." }, 400);
     const source = db.SOURCES[b.source] ? b.source : "manual";
     const res = await db.insertEntries(env, items, { source, url: b.url || null, replaceUrl: Boolean(b.replaceUrl && b.url) });
-    return json({ ok: true, ...res });
+    const deactivated = await db.deactivateEntries(env, b.deactivate);
+    return json({ ok: true, ...res, deactivated });
+  }
+
+  // Шинэ мэдээллийг сантай тулгаж давхардсан/зөрчилтэйг олно
+  if (path === "/check" && method === "POST") {
+    const b = await request.json();
+    const items = (b.items || []).map((x) => ({ text: String(x.text || "").trim() })).filter((x) => x.text);
+    const results = await deps.checkConflicts(env, items, { excludeUrl: b.url || null });
+    return json({ checked: Boolean(results), results: results || items.map(() => ({ status: "new", ids: [], olds: [] })) });
+  }
+
+  // Асуулт/хариулттай холбоотой байж болох мэдээллүүд (буруу хариултын эх сурвалжийг олоход)
+  if (path === "/related" && method === "GET") {
+    const text = [url.searchParams.get("q") || "", url.searchParams.get("a") || ""].join("\n").slice(0, 2000);
+    const c = await db.activeEntries(env);
+    const rows = deps.similarEntries(c.rows || [], text, { k: 4, key: "v" + c.version, minShared: 1, minScore: 2 });
+    return json({ entries: rows.map((r) => ({ id: r.id, text: r.text, created_at: r.created_at, expires_at: r.expires_at })) });
   }
 
   if (idMatch && method === "PUT") {
@@ -207,7 +225,7 @@ async function api(request, env, deps, url, session) {
   }
 
   if (path === "/questions" && method === "GET") {
-    const status = ["unanswered", "resolved", "ignored", "answered"].includes(url.searchParams.get("status"))
+    const status = ["unanswered", "resolved", "ignored", "answered", "ok", "corrected"].includes(url.searchParams.get("status"))
       ? url.searchParams.get("status")
       : "unanswered";
     return json({ questions: await db.listQuestions(env, status, 500) });
@@ -226,11 +244,31 @@ async function api(request, env, deps, url, session) {
       });
       return json({ ok: true, ...res });
     }
+    if (b.action === "correct") {
+      // Бот буруу хариулсан: зөв хариултыг санд нэмж, буруу эх мэдээллийг идэвхгүй болгоно
+      const answer = String(b.answer || "").trim();
+      if (!answer) return json({ error: "Зөв хариултаа бичнэ үү." }, 400);
+      const q = await db.setQuestionStatus(env, id, "corrected");
+      if (!q) return json({ error: "Олдсонгүй" }, 404);
+      const res = await db.insertEntries(env, [{ text: `Асуулт: ${q.q.replace(/^[?？]+\s*/, "")}\nХариулт: ${answer}`, expires: b.expires }], {
+        source: "answer",
+      });
+      const deactivated = await db.deactivateEntries(env, b.deactivate);
+      return json({ ok: true, ...res, deactivated });
+    }
+    if (b.action === "ok") {
+      const q = await db.setQuestionStatus(env, id, "ok");
+      return q ? json({ ok: true }) : json({ error: "Олдсонгүй" }, 404);
+    }
     if (b.action === "ignore") {
       const q = await db.setQuestionStatus(env, id, "ignored");
       return q ? json({ ok: true }) : json({ error: "Олдсонгүй" }, 404);
     }
     return json({ error: "Буруу үйлдэл" }, 400);
+  }
+
+  if (path === "/questions/review-all" && method === "POST") {
+    return json({ ok: true, n: await db.markAllAnsweredOk(env) });
   }
 
   if (path === "/stats" && method === "GET") {
