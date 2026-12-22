@@ -195,6 +195,49 @@ export async function deactivateEntries(env, ids) {
   return n;
 }
 
+/** Олон мэдээллийг нэг дор: activate | deactivate | expire (огноо тавих/арилгах) | delete. Өөрчлөгдсөн тоог буцаана. */
+export async function bulkEntries(env, ids, action, expires = null) {
+  await ensureSchema(env);
+  const list = intIds(ids, 1000);
+  if (!list.length) return 0;
+  const now = nowUB();
+  const stmts = [];
+  // D1: нэг query-д 100 хүртэл параметр
+  for (let i = 0; i < list.length; i += 90) {
+    const part = list.slice(i, i + 90);
+    const marks = part.map(() => "?").join(",");
+    if (action === "delete") stmts.push(env.DB.prepare(`DELETE FROM entries WHERE id IN (${marks})`).bind(...part));
+    else if (action === "expire") stmts.push(env.DB.prepare(`UPDATE entries SET expires_at = ?, updated_at = ? WHERE id IN (${marks})`).bind(normDate(expires), now, ...part));
+    else if (action === "activate" || action === "deactivate")
+      stmts.push(env.DB.prepare(`UPDATE entries SET active = ?, updated_at = ? WHERE id IN (${marks})`).bind(action === "activate" ? 1 : 0, now, ...part));
+    else throw new Error("Буруу үйлдэл");
+  }
+  const res = await env.DB.batch(stmts);
+  const n = res.reduce((s, r) => s + (r.meta?.changes || 0), 0);
+  if (n) await bumpVersion(env);
+  return n;
+}
+
+/** Идэвхтэй бөгөөд өнөөдрөөс days хоногийн дотор хугацаа нь дуусах мэдээллүүд (ойрынх нь эхэнд). */
+export async function expiringEntries(env, days = 10) {
+  await ensureSchema(env);
+  const until = new Date(Date.now() + 8 * 3600_000 + days * 86400_000).toISOString().slice(0, 10);
+  const { results } = await env.DB.prepare(
+    "SELECT id, text, source, url, created_at, updated_at, expires_at, active FROM entries WHERE active = 1 AND expires_at >= ? AND expires_at <= ? ORDER BY expires_at, id",
+  )
+    .bind(todayUB(), until)
+    .all();
+  return results;
+}
+
+/** Ботын сүүлийн үйл ажиллагаа: сүүлд хэзээ хариулсан, сувгаас сүүлд хэзээ мэдээлэл орсон. */
+export async function lastActivity(env) {
+  await ensureSchema(env);
+  const a = await env.DB.prepare("SELECT MAX(at) AS t FROM questions WHERE status IN ('answered', 'ok', 'corrected')").first();
+  const c = await env.DB.prepare("SELECT MAX(created_at) AS t FROM entries WHERE source = 'channel'").first();
+  return { answer: a?.t || null, channel: c?.t || null, backup: await getMeta(env, "last_backup") };
+}
+
 export async function deleteEntry(env, id) {
   await ensureSchema(env);
   const cur = await getEntry(env, id);
@@ -238,9 +281,56 @@ export async function setQuestionStatus(env, id, status) {
   return q;
 }
 
+/** Самбарт нэг бүлэг болж харагдсан (утга нь ижил) асуултуудыг хамт шийдвэрлэнэ. */
+export async function setQuestionsStatus(env, ids, from, status) {
+  const list = intIds(ids, 90);
+  if (!list.length) return;
+  await env.DB.prepare(`UPDATE questions SET status = ? WHERE status = ? AND id IN (${list.map(() => "?").join(",")})`)
+    .bind(status, from, ...list)
+    .run();
+}
+
+/** Асуултыг харьцуулах хэлбэр: том/жижиг үсэг, тэмдэгт, эхний "?"-г үл тооно. */
+export function normQuestion(q) {
+  return String(q || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+/** Хариулаагүй асуултууд, ижлийг нь нэгтгэсэн (хамгийн олон асуусан нь эхэнд). */
+export async function unansweredGroups(env) {
+  const groups = new Map();
+  for (const q of await listQuestions(env, "unanswered", 1000)) {
+    const k = normQuestion(q.q) || q.q;
+    const g = groups.get(k);
+    if (g) g.n++;
+    else groups.set(k, { id: q.id, q: q.q, at: q.at, n: 1 });
+  }
+  return [...groups.values()].sort((a, b) => b.n - a.n || b.id - a.id);
+}
+
+/** Сүүлийн days хоногт хамгийн олон асуусан асуултууд. un – бот хариулж чадаагүй тоо. */
+export async function topQuestions(env, days = 14, limit = 10) {
+  await ensureSchema(env);
+  const { results } = await env.DB.prepare(
+    "SELECT q, COUNT(*) AS n, SUM(CASE WHEN status = 'unanswered' THEN 1 ELSE 0 END) AS un FROM questions WHERE at >= ? GROUP BY q ORDER BY n DESC LIMIT 500",
+  )
+    .bind(sinceDay(days))
+    .all();
+  const groups = new Map();
+  for (const r of results) {
+    const k = normQuestion(r.q);
+    if (!k) continue;
+    const g = groups.get(k);
+    if (g) {
+      g.n += r.n;
+      g.un += r.un;
+    } else groups.set(k, { q: r.q, n: r.n, un: r.un });
+  }
+  return [...groups.values()].sort((a, b) => b.n - a.n).slice(0, limit);
+}
+
 export async function questionStats(env, days = 14) {
   await ensureSchema(env);
-  const since = new Date(Date.now() + 8 * 3600_000 - (days - 1) * 86400_000).toISOString().slice(0, 10);
+  const since = sinceDay(days);
   const { results } = await env.DB.prepare(
     "SELECT substr(at, 1, 10) AS day, SUM(CASE WHEN status IN ('answered', 'ok', 'corrected') THEN 1 ELSE 0 END) AS answered, SUM(CASE WHEN status IN ('answered', 'ok', 'corrected') THEN 0 ELSE 1 END) AS unanswered FROM questions WHERE at >= ? GROUP BY day ORDER BY day",
   )
@@ -338,6 +428,14 @@ export async function pruneConvo(env) {
 }
 
 // ---------------- туслах ----------------
+function intIds(ids, max) {
+  return [...new Set((Array.isArray(ids) ? ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, max);
+}
+
+function sinceDay(days) {
+  return new Date(Date.now() + 8 * 3600_000 - (days - 1) * 86400_000).toISOString().slice(0, 10);
+}
+
 export function cleanText(t) {
   return String(t ?? "")
     .replace(/\r\n/g, "\n")

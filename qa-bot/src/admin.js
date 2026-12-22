@@ -10,6 +10,7 @@ import { PAGE, LOGIN_PAGE } from "./admin-page.js";
 const LINK_TTL = 24 * 3600;
 const SESSION_TTL = 30 * 24 * 3600;
 const COOKIE = "ard_admin";
+const EXPIRING_DAYS = 10; // нүүрэнд хэдэн хоногийн дотор дуусах мэдээллийг харуулах
 
 // ---------------- Токен ----------------
 const enc = new TextEncoder();
@@ -155,9 +156,41 @@ async function api(request, env, deps, url, session) {
 
   if (path === "/me" && method === "GET") {
     const counts = await db.countEntries(env);
-    const un = await db.listQuestions(env, "unanswered", 1000);
+    const un = await db.unansweredGroups(env);
     const review = await db.listQuestions(env, "answered", 1000);
     return json({ admin: session.u, owner: session.owner, entries: counts, unanswered: un.length, review: review.length, sources: db.SOURCES, today: db.todayUB() });
+  }
+
+  // Нүүр: анхаарах зүйлс + өнөөдрийн асуултууд
+  if (path === "/overview" && method === "GET") {
+    const un = await db.unansweredGroups(env);
+    const review = await db.listQuestions(env, "answered", 1000);
+    return json({
+      today: db.todayUB(),
+      expiring: await db.expiringEntries(env, EXPIRING_DAYS),
+      expiringDays: EXPIRING_DAYS,
+      unanswered: { n: un.length, top: un.slice(0, 5) },
+      review: { n: review.length, last: review.slice(0, 3).map((q) => ({ id: q.id, q: q.q, a: q.a, at: q.at })) },
+      days: await db.questionStats(env, 7),
+    });
+  }
+
+  // Ботын бодит байдал (Telegram, суваг, нөөц хуулбар, токен). Удаан байж болох тул тусад нь дуудна.
+  if (path === "/health" && method === "GET") {
+    const [checks, price, last] = await Promise.all([
+      deps.healthChecks(env, url.origin),
+      deps.fetchArdPrice().catch(() => null),
+      db.lastActivity(env),
+    ]);
+    return json({ ...checks, last, price: price ? deps.priceParts(price) : null, now: db.nowUB() });
+  }
+
+  if (path === "/entries/bulk" && method === "POST") {
+    const b = await request.json();
+    if (!["activate", "deactivate", "expire", "delete"].includes(b.action)) return json({ error: "Буруу үйлдэл" }, 400);
+    if (b.action === "expire" && b.expires && !db.normDate(b.expires)) return json({ error: "Огноо буруу байна." }, 400);
+    const n = await db.bulkEntries(env, b.ids, b.action, b.expires);
+    return n ? json({ ok: true, n }) : json({ error: "Мэдээлэл сонгоогүй байна." }, 400);
   }
 
   if (path === "/entries" && method === "GET") {
@@ -227,6 +260,7 @@ async function api(request, env, deps, url, session) {
       if (!answer) return json({ error: "Хариултаа бичнэ үү." }, 400);
       const q = await db.setQuestionStatus(env, id, "resolved");
       if (!q) return json({ error: "Олдсонгүй" }, 404);
+      await db.setQuestionsStatus(env, b.ids, "unanswered", "resolved");
       const res = await db.insertEntries(env, [{ text: `Асуулт: ${q.q.replace(/^[?？]+\s*/, "")}\nХариулт: ${answer}`, expires: b.expires }], {
         source: "answer",
       });
@@ -250,6 +284,7 @@ async function api(request, env, deps, url, session) {
     }
     if (b.action === "ignore") {
       const q = await db.setQuestionStatus(env, id, "ignored");
+      if (q) await db.setQuestionsStatus(env, b.ids, "unanswered", "ignored");
       return q ? json({ ok: true }) : json({ error: "Олдсонгүй" }, 404);
     }
     return json({ error: "Буруу үйлдэл" }, 400);
@@ -267,7 +302,8 @@ async function api(request, env, deps, url, session) {
     const today = db.todayUB();
     const expired = rows.filter((r) => r.active && r.expires_at && r.expires_at < today).length;
     const inactive = rows.filter((r) => !r.active).length;
-    return json({ counts, bySource, expired, inactive, days: await db.questionStats(env, 14) });
+    const range = [7, 14, 30].includes(+url.searchParams.get("days")) ? +url.searchParams.get("days") : 14;
+    return json({ counts, bySource, expired, inactive, range, days: await db.questionStats(env, range), top: await db.topQuestions(env, range, 10) });
   }
 
   if (path === "/ask" && method === "POST") {

@@ -1294,11 +1294,49 @@ async function backupToGitHub(env) {
   if (r.ok) {
     const d = await r.json();
     sha = d.sha;
-    if (b64decode(d.content) === content) return false;
+    if (b64decode(d.content) === content) {
+      await db.setMeta(env, "last_backup", db.nowUB()); // өөрчлөлтгүй – нөөц аль хэдийн шинэ
+      return false;
+    }
   }
   const put = await github(env, "PUT", { message: `Шөнийн нөөц (${todayUB()})`, content: b64encode(content), ...(sha ? { sha } : {}) });
   if (!put.ok) throw new Error(`backup PUT ${put.status}`);
+  await db.setMeta(env, "last_backup", db.nowUB());
   return true;
+}
+
+/** Удирдлагын самбарын "Ботын байдал": Telegram холболт ба GitHub токены хугацаа. Нууц утга буцаахгүй. */
+let ghCache = { at: 0, data: null };
+async function healthChecks(env, origin) {
+  const telegram = async () => {
+    const wh = await tg(env, "getWebhookInfo", {}).catch(() => null);
+    if (!wh?.ok) return { ok: false, reason: "Telegram хариу өгсөнгүй. BOT_TOKEN зөв эсэхийг шалгана уу." };
+    const w = wh.result || {};
+    if (w.url !== `${origin}/`) return { ok: false, reason: "Бот энэ серверт холбогдоогүй байна. /setup хуудсыг нэг удаа нээнэ үү." };
+    const errAgo = w.last_error_date ? Date.now() / 1000 - w.last_error_date : Infinity;
+    if (errAgo < 600) return { ok: false, reason: "Telegram сүүлийн 10 минутад ботод мессеж хүргэж чадаагүй." };
+    return { ok: true, pending: w.pending_update_count || 0 };
+  };
+  const githubToken = async () => {
+    if (!env.GITHUB_TOKEN) return { ok: false, reason: "GITHUB_TOKEN тохируулаагүй тул нөөц хуулбар хийгдэхгүй." };
+    if (ghCache.data && Date.now() - ghCache.at < 3600_000) return ghCache.data;
+    const r = await fetch(`https://api.github.com/repos/${env.KNOWLEDGE_REPO || DEFAULT_REPO}`, {
+      headers: { Authorization: `Bearer ${String(env.GITHUB_TOKEN).trim()}`, Accept: "application/vnd.github+json", "User-Agent": "ard-qa-bot" },
+      signal: AbortSignal.timeout(5000),
+    }).catch(() => null);
+    if (!r) return { ok: null, reason: "GitHub хариу өгсөнгүй." };
+    let data;
+    if (r.status === 401) data = { ok: false, reason: "GitHub токены хугацаа дууссан эсвэл хүчингүй болсон." };
+    else if (!r.ok) return { ok: null, reason: `GitHub алдаа ${r.status}` };
+    else {
+      const exp = db.normDate(r.headers.get("github-authentication-token-expiration"));
+      data = { ok: true, expires: exp, daysLeft: exp ? Math.round((Date.parse(exp) - Date.parse(todayUB())) / 86400_000) : null };
+    }
+    ghCache = { at: Date.now(), data };
+    return data;
+  };
+  const [t, g] = await Promise.all([telegram(), githubToken()]);
+  return { telegram: t, github: g };
 }
 
 const BACKUP_HEADER =
@@ -1686,6 +1724,8 @@ const adminDeps = {
   isPriceQuestion,
   fetchArdPrice,
   livePriceBlock,
+  priceParts,
+  healthChecks,
   secretOf,
   todayUB,
   truncate,
