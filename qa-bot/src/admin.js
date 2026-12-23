@@ -6,6 +6,7 @@
  */
 import * as db from "./db.js";
 import { PAGE, LOGIN_PAGE } from "./admin-page.js";
+import { FONTS } from "./fonts.js";
 
 const LINK_TTL = 24 * 3600;
 const SESSION_TTL = 30 * 24 * 3600;
@@ -99,6 +100,15 @@ const html = (body, extra = {}) =>
 // ---------------- Үндсэн ----------------
 export async function handleAdmin(request, env, deps) {
   const url = new URL(request.url);
+
+  // Фонт (нэвтрэхээс өмнө ч хэрэгтэй, нууц зүйлгүй)
+  const font = url.pathname.match(/^\/admin\/fonts\/([a-z]+)\.woff2$/);
+  if (font) {
+    if (!Object.hasOwn(FONTS, font[1])) return new Response("Not found", { status: 404 });
+    return new Response(Uint8Array.from(atob(FONTS[font[1]]), (c) => c.charCodeAt(0)), {
+      headers: { "content-type": "font/woff2", "cache-control": "public, max-age=31536000, immutable" },
+    });
+  }
 
   if (!db.hasDb(env)) return html(LOGIN_PAGE("⚠️ D1 өгөгдлийн сан холбогдоогүй байна."));
 
