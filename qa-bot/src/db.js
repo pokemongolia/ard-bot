@@ -281,6 +281,16 @@ export async function setQuestionStatus(env, id, status) {
   return q;
 }
 
+/** Нүүрний нийт дүн. Асуултыг 90 хоног хадгалдаг тул тоо нь тэр хугацааных. */
+export async function homeTotals(env) {
+  await ensureSchema(env);
+  const q = await env.DB.prepare(
+    "SELECT SUM(CASE WHEN status IN ('answered', 'ok', 'corrected') THEN 1 ELSE 0 END) AS answered, COUNT(DISTINCT who) AS people, MIN(at) AS since FROM questions",
+  ).first();
+  const c = await env.DB.prepare("SELECT COUNT(*) AS n FROM entries WHERE source = 'channel'").first();
+  return { answered: q?.answered || 0, people: q?.people || 0, since: q?.since || null, channel: c?.n || 0 };
+}
+
 /** Самбарт нэг бүлэг болж харагдсан (утга нь ижил) асуултуудыг хамт шийдвэрлэнэ. */
 export async function setQuestionsStatus(env, ids, from, status) {
   const list = intIds(ids, 90);

@@ -181,7 +181,8 @@ async function api(request, env, deps, url, session) {
       expiringDays: EXPIRING_DAYS,
       unanswered: { n: un.length, top: un.slice(0, 5) },
       review: { n: review.length, last: review.slice(0, 3).map((q) => ({ id: q.id, q: q.q, a: q.a, at: q.at })) },
-      days: await db.questionStats(env, 7),
+      totals: await db.homeTotals(env),
+      days: await db.questionStats(env, 60), // 30 хоногийг өмнөх 30-тай харьцуулахад 60 хэрэгтэй
     });
   }
 
