@@ -1409,7 +1409,7 @@ function sounds(word) {
   if (!isLatin(word)) return [squeeze([...word].map((c) => CYR[c] ?? c).join(""))];
   const w = word
     .replace(/sh/g, "S").replace(/ch/g, "C").replace(/ts|tz/g, "c").replace(/kh|x/g, "h").replace(/zh/g, "j").replace(/dz/g, "z")
-    .replace(/(^|[^aeiou])v(?=[^aeiou]|$)/g, "$1u").replace(/uv|vu/g, "u") // "hvv" = хүү
+    .replace(/(^|[^aeiou])v(?=[^aeiou]|$)/g, "$1u").replace(/uv(?![aeiouy])/g, "u").replace(/([^aeiou])vu/g, "$1u") // "hvv" = хүү
     .replace(/w/g, "v").replace(/q/g, "k").replace(/o/g, "u")
     .replace(/y(?=[aeu])/g, "");
   const out = w.includes("y") ? (w[0] === "y" ? ["a", "u"] : ["i", "u"]).map((v) => w.replace(/y/g, v)) : [w];
@@ -1419,6 +1419,8 @@ function sounds(word) {
 const SOUND_LEN = 3;
 const cut = (w) => w.slice(0, SOUND_LEN);
 const soundStem = (t) => cut(sounds(t)[0]);
+/** Эгшиггүй товчилсон үгэнд ("hdglmj"): үгийн эхний 3 гийгүүлэгч */
+const bones = (w) => "=" + w.replace(/[aeiou]/g, "").slice(0, 3);
 const STOP_SOUNDS = new Set([...STOP].flatMap(sounds).concat("ve be vee bee uu gej gesen bn bna bnu bnuu bhu yu yum hed hedee hden heden tuhai".split(" ").flatMap(sounds)));
 
 /** Сан жижиг бол бүтнээр нь, том бол асуултад хамгийн хамааралтай мэдээллүүдийг буцаана.
@@ -1441,13 +1443,17 @@ function selectContext(kb, question, prior = []) {
     const memo = new Map();
     const snd = (t) => {
       let v = memo.get(t);
-      if (v === undefined) memo.set(t, (v = /^[а-яөү]+$/.test(t) ? soundStem(t) : ""));
+      if (v === undefined) memo.set(t, (v = /^[а-яөү]+$/.test(t) ? soundStem(t) : /^=[а-яөү]+$/.test(t) ? bones(sounds(t.slice(1))[0]) : ""));
       return v;
     };
     const sdf = new Map();
     for (const x of kbIndex.sets) {
       x.snd = new Set();
-      for (const t of x.set) if (snd(t)) x.snd.add(snd(t));
+      for (const t of x.set) {
+        if (snd(t)) x.snd.add(snd(t));
+        const b = snd("=" + t);
+        if (b.length === 4) x.snd.add(b);
+      }
       x.stitle = new Set([...x.title].map(snd).filter(Boolean));
       for (const t of x.snd) sdf.set(t, (sdf.get(t) || 0) + 1);
     }
@@ -1457,7 +1463,8 @@ function selectContext(kb, question, prior = []) {
   // Хайх үгс: { t, жин, галиг эсэх }
   const terms = new Map();
   const add = (text, weight) => {
-    for (const w of text.toLowerCase().replace(/ё/g, "е").split(WORD_SPLIT)) {
+    for (const raw of text.toLowerCase().replace(/ё/g, "е").split(WORD_SPLIT)) {
+      const w = /[a-z]/.test(raw) && /^[a-z8]+$/.test(raw) ? raw.replace(/8/g, "o") : raw; // "n8hts8l" = нөхцөл
       if (w.length < 2 || STOP.has(w)) continue;
       const [t] = stems(w);
       if (!t) continue;
@@ -1469,7 +1476,8 @@ function selectContext(kb, question, prior = []) {
       }
       const forms = sounds(w);
       if (forms.some((f) => STOP_SOUNDS.has(f))) continue;
-      for (const f of forms) if (f.length > 1 && !terms.has("~" + cut(f))) terms.set("~" + cut(f), { weight, sound: true });
+      if (!/[aeiou]/.test(forms[0]) && forms[0].length > 3) terms.set("~" + bones(forms[0]), { weight, sound: true });
+      else for (const f of forms) if (f.length > 1 && !terms.has("~" + cut(f))) terms.set("~" + cut(f), { weight, sound: true });
     }
   };
   add(question, 1);
