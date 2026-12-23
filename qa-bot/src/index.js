@@ -18,6 +18,7 @@
 
 import * as db from "./db.js";
 import { handleAdmin, makeAdminLink } from "./admin.js";
+import { rememberGroup } from "./posts.js";
 
 const DEFAULT_REPO = "pokemongolia/ard-bot";
 // Загвар бүр тусдаа үнэгүй хязгаартай тул нэгнийх дүүрвэл дараагийнхыг оролдоно.
@@ -259,6 +260,7 @@ async function handleUpdate(update, env) {
   if (update.callback_query) return handleCallback(update.callback_query, env);
   const msg = update.message;
   if (!msg || !msg.from) return;
+  await rememberGroup(env, msg.chat).catch((e) => console.warn("group:", e));
   // Шинэ гишүүнийг угтах мессеж унтраалттай (WELCOME_ENABLED = true болгож асаана)
   if (msg.new_chat_members?.length) return WELCOME_ENABLED ? welcome(msg, env) : note("угтах: унтраалттай");
   // Нэргүй (anonymous) админы мессеж GroupAnonymousBot-оос ирдэг тул sender_chat-тай бол зөвшөөрнө
@@ -1721,6 +1723,7 @@ function nowUB() {
 
 // Удирдлагын хуудсанд хэрэгтэй функцүүд
 const adminDeps = {
+  getMe,
   extractEntries,
   askGemini,
   selectContext,

@@ -7,6 +7,7 @@
 import * as db from "./db.js";
 import { PAGE, LOGIN_PAGE } from "./admin-page.js";
 import { FONTS } from "./fonts.js";
+import { postsApi, UserError } from "./posts.js";
 
 const LINK_TTL = 24 * 3600;
 const SESSION_TTL = 30 * 24 * 3600;
@@ -153,6 +154,7 @@ export async function handleAdmin(request, env, deps) {
   try {
     return await api(request, env, deps, url, session);
   } catch (e) {
+    if (e instanceof UserError) return json({ error: e.message }, 400);
     console.error("admin api:", e?.stack || e);
     return json({ error: String(e?.message || e).slice(0, 500) }, 500);
   }
@@ -331,6 +333,9 @@ async function api(request, env, deps, url, session) {
     answer = answer.replace(/^\s*\[NOINFO\]\s*/i, "");
     return json({ answer, noinfo, used, total: kb.entries.length });
   }
+
+  // Группт зар илгээх (зөвхөн үндсэн админ)
+  if (path === "/posts" || path.startsWith("/posts/")) return json(await postsApi(request, env, deps, session, path));
 
   if (path === "/report" && method === "POST") {
     const sent = await deps.sendDailyReport(env, false, String(session.u));

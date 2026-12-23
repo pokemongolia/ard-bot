@@ -4,6 +4,7 @@
  * entries   – ботын хариулахдаа ашиглах мэдээлэл
  * questions – ирсэн асуултууд (статистик, хариулж чадаагүй асуултын жагсаалт)
  * meta      – тохиргоо, хувилбарын тоолуур гэх мэт
+ * posts     – самбараас группт илгээсэн зарууд
  * convo     – хүн бүрийн сүүлийн асуулт/хариулт (ярианы санах ой, 1 хоног хадгална)
  */
 
@@ -38,6 +39,24 @@ const SCHEMA = [
     ts INTEGER NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS convo_user ON convo(chat, uid, ts)`,
+  `CREATE TABLE IF NOT EXISTS posts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nonce TEXT NOT NULL UNIQUE,
+    chat_id TEXT NOT NULL,
+    chat_title TEXT,
+    username TEXT,
+    message_id INTEGER,
+    title TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '',
+    buttons TEXT NOT NULL DEFAULT '[]',
+    has_photo INTEGER NOT NULL DEFAULT 0,
+    pinned INTEGER NOT NULL DEFAULT 0,
+    entry_id INTEGER,
+    by_id TEXT,
+    at TEXT NOT NULL,
+    edited_at TEXT,
+    status TEXT NOT NULL DEFAULT 'sending'
+  )`,
 ];
 
 export const SOURCES = {
@@ -46,6 +65,7 @@ export const SOURCES = {
   site: "Сайт",
   file: "Файл",
   answer: "Асуултын хариулт",
+  post: "Илгээсэн зар",
   import: "Хуучин сан",
 };
 
@@ -90,6 +110,53 @@ async function bumpVersion(env) {
     "INSERT INTO meta (k, v) VALUES ('version', '1') ON CONFLICT(k) DO UPDATE SET v = CAST(CAST(v AS INTEGER) + 1 AS TEXT)",
   ).run();
   cache = { version: null, at: 0, rows: null };
+}
+
+// ---------------- Зар (posts) ----------------
+/** Бот байгаа группийн ID-ууд: тэмдэглэсэн + асуулт ирсэн групп (группийн ID сөрөг тоо байдаг) */
+export async function knownGroups(env) {
+  await ensureSchema(env);
+  const saved = JSON.parse((await getMeta(env, "groups")) || "[]").map((g) => g.id);
+  const { results } = await env.DB.prepare("SELECT DISTINCT chat FROM questions WHERE chat LIKE '-%'").all();
+  return [...new Set([...saved, ...results.map((r) => String(Math.trunc(Number(r.chat))))])].filter((id) => /^-\d+$/.test(id));
+}
+
+export async function saveGroup(env, g) {
+  await ensureSchema(env);
+  const list = JSON.parse((await getMeta(env, "groups")) || "[]");
+  const old = list.find((x) => x.id === g.id);
+  if (old && old.title === g.title) return;
+  await setMeta(env, "groups", JSON.stringify([...list.filter((x) => x.id !== g.id), g].slice(-30)));
+}
+
+/** Нэг зарыг хоёр удаа илгээхээс сэргийлж nonce давхардвал null буцаана. */
+export async function addPost(env, p) {
+  await ensureSchema(env);
+  return env.DB.prepare(
+    "INSERT INTO posts (nonce, chat_id, chat_title, username, title, body, buttons, has_photo, by_id, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(nonce) DO NOTHING RETURNING id",
+  )
+    .bind(p.nonce, p.chat_id, p.chat_title, p.username, p.title, p.body, JSON.stringify(p.buttons), p.has_photo, p.by_id, nowUB())
+    .first();
+}
+
+const POST_COLS = ["chat_id", "message_id", "title", "body", "buttons", "pinned", "entry_id", "edited_at", "status"];
+export async function updatePost(env, id, patch) {
+  const keys = Object.keys(patch).filter((k) => POST_COLS.includes(k));
+  await env.DB.prepare(`UPDATE posts SET ${keys.map((k) => k + " = ?").join(", ")} WHERE id = ?`).bind(...keys.map((k) => patch[k]), id).run();
+}
+
+export async function removePost(env, id) {
+  await env.DB.prepare("DELETE FROM posts WHERE id = ?").bind(id).run();
+}
+
+export async function getPost(env, id) {
+  await ensureSchema(env);
+  return env.DB.prepare("SELECT * FROM posts WHERE id = ?").bind(id).first();
+}
+
+export async function listPosts(env, limit = 30) {
+  await ensureSchema(env);
+  return (await env.DB.prepare("SELECT * FROM posts ORDER BY id DESC LIMIT ?").bind(limit).all()).results;
 }
 
 // ---------------- entries ----------------
