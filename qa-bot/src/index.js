@@ -549,6 +549,12 @@ const EXTRACT_PROMPT = `Чи Telegram группийн мэдээллийн са
 Хариултыг зөвхөн JSON массив хэлбэрээр буцаа: [{"text": "...", "expires": "YYYY-MM-DD эсвэл хоосон"}].`;
 
 async function extractEntries(env, text, file, doc = null, models = EXTRACT_MODELS) {
+  // Бэлэн хуваасан файл: "===" мөрөөр тусгаарласан хэсэг бүрийг AI-гүйгээр яг хэвээр нь нэг мэдээлэл болгоно
+  if (!file && doc && /^===[ \t]*$/m.test(doc.text)) {
+    const items = doc.text.replace(/\r\n?/g, "\n").split(/^===[ \t]*$/m).map((t) => t.trim()).filter(Boolean);
+    if (items.length > MAX_EXTRACT) throw new Error(`Файлд ${items.length} мэдээлэл байна. Нэг удаад ${MAX_EXTRACT} хүртэл оруулна, файлаа хуваана уу.`);
+    return items.map((t) => ({ text: t, expires: null }));
+  }
   const parts = [];
   if (file) parts.push({ file_data: { mime_type: file.mime, file_uri: file.uri } });
   const attached = Boolean(file || doc);
@@ -565,7 +571,7 @@ async function extractEntries(env, text, file, doc = null, models = EXTRACT_MODE
     parts,
     generationConfig: {
       temperature: 0.1,
-      maxOutputTokens: 8192,
+      maxOutputTokens: 32768,
       responseMimeType: "application/json",
       responseSchema: {
         type: "ARRAY",
@@ -578,9 +584,16 @@ async function extractEntries(env, text, file, doc = null, models = EXTRACT_MODE
     arr = JSON.parse(out);
   } catch {
     const m = out.match(/\[[\s\S]*\]/);
-    arr = m ? JSON.parse(m[0]) : null;
+    try {
+      arr = m ? JSON.parse(m[0]) : null;
+    } catch {
+      arr = null;
+    }
   }
-  if (!Array.isArray(arr)) throw new Error("JSON биш хариу: " + truncate(out, 200));
+  if (!Array.isArray(arr)) {
+    console.error("JSON биш хариу:", truncate(out, 200));
+    throw new Error("AI-ийн хариу дутуу ирлээ. Мэдээлэл хэт урт бол 2-3 хэсэг болгож оруулна уу, эсвэл дахин оролдоно уу.");
+  }
   return arr
     .map((x) => (typeof x === "string" ? { text: x } : { text: String(x?.text ?? ""), expires: db.normDate(x?.expires) }))
     .map((x) => ({ ...x, text: x.text.trim() }))
