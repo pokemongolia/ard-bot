@@ -4,6 +4,7 @@
  * entries   – ботын хариулахдаа ашиглах мэдээлэл
  * questions – ирсэн асуултууд (статистик, хариулж чадаагүй асуултын жагсаалт)
  * meta      – тохиргоо, хувилбарын тоолуур гэх мэт
+ * welcomes  – группт тавьсан угтах мессеж (өмнөхийг нь устгахад)
  * posts     – самбараас группт илгээсэн зарууд
  * convo     – хүн бүрийн сүүлийн асуулт/хариулт (ярианы санах ой, 1 хоног хадгална)
  */
@@ -39,6 +40,14 @@ const SCHEMA = [
     ts INTEGER NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS convo_user ON convo(chat, uid, ts)`,
+  `CREATE TABLE IF NOT EXISTS welcomes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat TEXT NOT NULL,
+    message_id INTEGER NOT NULL,
+    names TEXT NOT NULL DEFAULT '[]',
+    ts INTEGER NOT NULL,
+    gone INTEGER NOT NULL DEFAULT 0
+  )`,
   `CREATE TABLE IF NOT EXISTS posts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     nonce TEXT NOT NULL UNIQUE,
@@ -110,6 +119,21 @@ async function bumpVersion(env) {
     "INSERT INTO meta (k, v) VALUES ('version', '1') ON CONFLICT(k) DO UPDATE SET v = CAST(CAST(v AS INTEGER) + 1 AS TEXT)",
   ).run();
   cache = { version: null, at: 0, rows: null };
+}
+
+// ---------------- Угтах мессеж ----------------
+export async function recentWelcomes(env, chat, sinceMs) {
+  await ensureSchema(env);
+  return (await env.DB.prepare("SELECT id, names, ts FROM welcomes WHERE chat = ? AND ts >= ? ORDER BY id").bind(chat, sinceMs).all()).results;
+}
+
+/** Шинэ мэндчилгээг бүртгэж, түүнээс өмнөх устгаагүй мэндчилгээнүүдийг буцаана. */
+export async function addWelcome(env, w) {
+  await ensureSchema(env);
+  const { id } = await env.DB.prepare("INSERT INTO welcomes (chat, message_id, names, ts) VALUES (?, ?, ?, ?) RETURNING id").bind(w.chat, w.message_id, JSON.stringify(w.names), w.ts).first();
+  const { results } = await env.DB.prepare("UPDATE welcomes SET gone = 1 WHERE chat = ? AND id < ? AND gone = 0 RETURNING message_id").bind(w.chat, id).all();
+  await env.DB.prepare("DELETE FROM welcomes WHERE gone = 1 AND ts < ?").bind(w.ts - 86_400_000).run();
+  return results;
 }
 
 // ---------------- Зар (posts) ----------------

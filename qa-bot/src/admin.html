@@ -453,6 +453,7 @@
       <div class="more-menu" id="moreMenu">
       <div class="grp">Удирдлага</div>
       <button role="tab" data-tab="posts" id="postsTab" hidden><svg viewBox="0 0 24 24"><path d="M4 10v4h3l9 5V5l-9 5H4zM19.5 9a4 4 0 0 1 0 6M8 14.5 9.5 20"/></svg><span class="lb">Зар илгээх</span></button>
+      <button role="tab" data-tab="welcome" id="welcomeTab" hidden><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.6-4 3.2-6 6.5-6 1.700 0 3.200.5 4.300 1.500M18.500 13.500v6M15.500 16.500h6"/></svg><span class="lb">Угтах мессеж</span></button>
       <button role="tab" data-tab="stats"><svg viewBox="0 0 24 24"><path d="M5 20V11M11 20V5M17 20v-6M3 20h18"/></svg><span class="lb">Статистик</span></button>
       <button role="tab" data-tab="test"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5.5 9.5A2 2 0 0 0 6.2 21.5h11.6a2 2 0 0 0 1.7-3L14 9V3"/><path d="M7 15h10"/></svg><span class="lb">Турших</span></button>
       <button role="tab" data-tab="admins"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14a6.5 6.5 0 0 1 3 6"/></svg><span class="lb">Админууд</span></button>
@@ -587,6 +588,27 @@
         <div class="sources" id="bySource"></div>
       </div>
       <div class="bar"><button class="link danger" id="logoutAllBtn">Бүх төхөөрөмжөөс гарах</button></div>
+    </section>
+
+    <section id="tab-welcome" hidden>
+      <div class="head"><div class="grow"><h1>Угтах мессеж</h1><p>Группт шинэ хүн нэгдэхэд бот ингэж угтана. Группт үргэлж зөвхөн сүүлийн нэг мэндчилгээ үлдэж, дуугүй илгээгдэнэ.</p></div></div>
+      <div class="post">
+        <div class="sheet" id="wForm">
+          <label class="check" style="margin-top:0"><input type="checkbox" id="wOn"><span><b>Шинэ гишүүнийг угтах</b></span></label>
+          <label class="check"><input type="checkbox" id="wPhoto"><span>Зурагт карттай илгээх</span></label>
+          <div id="wQBox"><label class="f" for="wQ">Зураг дээрх жишээ асуулт</label><input id="wQ" class="field" type="text" maxlength="45"></div>
+          <label class="f" for="wIntro">Тайлбар</label>
+          <textarea id="wIntro" class="field" style="min-height:84px" maxlength="400"></textarea>
+          <p class="hint">Үгийг тодруулах бол хоёр талд нь ** тавина. Орсон хүний нэр дээр нь өөрөө гарна.</p>
+          <label class="f" for="wEx">Жишээ асуултууд</label>
+          <textarea id="wEx" class="field" style="min-height:104px"></textarea>
+          <p class="hint">Мөр бүрд нэг асуулт, 5 хүртэл. Өмнөх «?» тэмдгийг бот өөрөө нэмнэ.</p>
+          <div class="bar"><button class="btn primary" id="wSave">Хадгалах</button><button class="btn" id="wTest">Надад илгээж үзэх</button><button class="btn" id="wReset">Анхны загвар</button></div>
+        </div>
+        <div class="pv" aria-label="Группт харагдах байдал"><small>Группт харагдах байдал</small>
+          <div class="tgm"><div class="from">Ард туслах</div><canvas id="wCard" width="1280" height="685"></canvas><div class="tx" id="wTx"></div></div>
+        </div>
+      </div>
     </section>
 
     <section id="tab-posts" hidden>
@@ -769,7 +791,7 @@
     if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
     var nb = document.querySelector('nav [data-tab="' + name + '"]'), cr = $("crumb"); cr.innerHTML = "";
     var sv = nb.querySelector("svg").cloneNode(true); sv.setAttribute("class", "i"); cr.appendChild(sv); cr.appendChild(el("span", { text: nb.querySelector(".lb").textContent }));
-    $("moreBtn").setAttribute("aria-selected", String(["posts", "stats", "test", "admins"].indexOf(name) >= 0));
+    $("moreBtn").setAttribute("aria-selected", String(["posts", "welcome", "stats", "test", "admins"].indexOf(name) >= 0));
     window.scrollTo(0, 0);
     if (loaders[name]) loaders[name]();
   }
@@ -1723,12 +1745,52 @@
     }).catch(function (e) { toast(e.message); });
   }
 
+  // ---------- Угтах мессеж ----------
+  var wel = { defaults: null, loaded: false };
+  /** 1280×685 угтах карт */
+  function drawWelcome(cv, q) {
+    var c = cv.getContext("2d"), k = cv.width / 400;
+    c.setTransform(k, 0, 0, k, 0, 0); c.textBaseline = "alphabetic";
+    function circ(x, y, r, f) { c.fillStyle = f; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+    function tri(p, f) { c.fillStyle = f; c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(p[2], p[3]); c.lineTo(p[4], p[5]); c.closePath(); c.fill(); }
+    function txt(t, x, y, size, weight, f, al) { c.font = weight + " " + size + "px " + CF; c.fillStyle = f; c.textAlign = al || "left"; c.fillText(t, x, y); }
+    c.fillStyle = "#0b3a27"; c.fillRect(0, 0, 400, 215);
+    circ(336, 66, 128, "#0f4a32"); circ(336, 66, 94, "#146340"); circ(258, 22, 8, "#ffbe2e"); circ(384, 142, 12, "#ff7a5c");
+    tri([306, 104, 298, 130, 332, 114], "#7ff0ab"); circ(336, 66, 54, "#7ff0ab"); txt("?", 336, 94, 80, 800, "#0b3a27", "center");
+    txt("Тавтай морил!", 20, 48, 27, 700, "#fff"); txt("Өмнө нь «?» тавиад", 20, 76, 15, 500, "#7ff0ab"); txt("надаас асуугаарай", 20, 96, 15, 500, "#7ff0ab");
+    var t = "? " + q, size = 14; do { c.font = "600 " + size + "px " + CF; } while (c.measureText(t).width > 240 && (size -= .5) >= 9.5);
+    while (c.measureText(t).width > 240) t = t.replace(/…$/, "").slice(0, -1).trimEnd() + "…";
+    var w = c.measureText(t).width + 30; c.fillStyle = "#ffbe2e"; rr(c, 20, 122, w, 34, 17); c.fill(); tri([34, 148, 22, 166, 52, 155], "#ffbe2e"); txt(t, 35, 144, size, 600, "#2b1a00");
+    var a = "Хэдхэн секундэд хариулна"; c.font = "600 14px " + CF; w = c.measureText(a).width + 30; c.fillStyle = "#fff"; rr(c, 380 - w, 168, w, 34, 17); c.fill(); tri([366, 192, 380, 210, 346, 201], "#fff"); txt(a, 395 - w, 190, 14, 600, "#0b3a27");
+    c.textAlign = "left";
+  }
+  function wQs() { return $("wEx").value.split("\n").map(function (x) { return x.replace(/^[\s?？•-]+/, "").trim(); }).filter(Boolean); }
+  function wImgQ() { return $("wQ").value.replace(/^[\s?？]+/, "").trim() || (wel.defaults ? wel.defaults.imageQuestion : ""); }
+  function renderWelcome() {
+    var ph = $("wPhoto").checked; $("wCard").hidden = !ph; $("wQBox").hidden = !ph; if (ph) drawWelcome($("wCard"), wImgQ());
+    var tx = $("wTx"); tx.innerHTML = ""; tx.appendChild(el("b", {}, ["👋 Сайн уу, ", el("span", { style: "color:var(--primary)", text: "Болд" }), "!"]));
+    var i = $("wIntro").value.trim(); if (i) { var d = el("div"); fmtBody(d, i); tx.appendChild(d); }
+    var qs = wQs(); if (qs.length) tx.appendChild(el("blockquote", {}, [el("code", { style: "font-family:ui-monospace,Consolas,monospace;font-size:13.5px", text: qs.map(function (x) { return "? " + x; }).join("\n") })]));
+  }
+  function fillWelcome(d) { $("wOn").checked = d.on; $("wPhoto").checked = d.photo; $("wQ").value = d.imageQuestion; $("wIntro").value = d.intro; $("wEx").value = d.examples.join("\n"); renderWelcome(); }
+  loaders.welcome = function () {
+    return Promise.all([api("/welcome"), document.fonts.load("700 40px " + CF, "Аөү1")]).then(function (r) { wel.defaults = r[0].defaults; if (!wel.loaded) { wel.loaded = true; fillWelcome(r[0]); } else renderWelcome(); }).catch(function (e) { toast(e.message); });
+  };
+  function wPayload() {
+    var ph = $("wPhoto").checked; if (ph) drawWelcome($("wCard"), wImgQ());
+    return { on: $("wOn").checked, photo: ph, imageQuestion: wImgQ(), intro: $("wIntro").value, examples: wQs(), image: ph ? $("wCard").toDataURL("image/jpeg", .92).split(",")[1] : "" };
+  }
+  ["wPhoto", "wQ", "wIntro", "wEx"].forEach(function (id) { $(id).addEventListener("input", renderWelcome); });
+  $("wReset").addEventListener("click", function () { if (wel.defaults) { fillWelcome(Object.assign({}, wel.defaults, { on: $("wOn").checked })); toast("Анхны загварыг буцаалаа. Хадгалахаа мартуузай."); } });
+  $("wSave").addEventListener("click", function () { var b = $("wSave"), p = wPayload(); busy(b, true, "Хадгалж байна"); api("/welcome", { method: "POST", body: p }).then(function () { busy(b, false); toast(p.on ? "Хадгаллаа. Шинэ хүн нэгдэхэд ингэж угтана." : "Хадгаллаа. Угтах мессеж унтраалттай."); }, function (e) { busy(b, false); toast(e.message); }); });
+  $("wTest").addEventListener("click", function () { var b = $("wTest"); busy(b, true, "Илгээж байна"); api("/welcome/test", { method: "POST", body: wPayload() }).then(function () { busy(b, false); toast("Таны ботын хувийн чатад илгээлээ."); }, function (e) { busy(b, false); toast(e.message); }); });
+
   function refreshMe() {
     return api("/me").then(function (d) {
       state.sources = d.sources; state.today = d.today; setBadge(d.unanswered);
       $("qCntUn").textContent = d.unanswered ? " " + d.unanswered : "";
       $("qCntAns").textContent = d.review ? " " + d.review : "";
-      $("logoutAllBtn").hidden = !d.owner; state.owner = d.owner; $("postsTab").hidden = !d.owner;
+      $("logoutAllBtn").hidden = !d.owner; state.owner = d.owner; $("postsTab").hidden = $("welcomeTab").hidden = !d.owner;
       $("sideTotal").textContent = d.entries.live;
       var sel = $("sourceFilter");
       if (sel.options.length === 1) Object.keys(d.sources).forEach(function (k) { sel.appendChild(el("option", { value: k, text: d.sources[k] })); });
@@ -1737,7 +1799,7 @@
   refreshMe().then(function () {
     var tab = (location.hash || "#home").slice(1);
     if (tab !== "home") loadHealth();
-    showTab(["home", "entries", "add", "questions", "stats", "test", "admins"].concat(state.owner ? ["posts"] : []).indexOf(tab) >= 0 ? tab : "home");
+    showTab(["home", "entries", "add", "questions", "stats", "test", "admins"].concat(state.owner ? ["posts", "welcome"] : []).indexOf(tab) >= 0 ? tab : "home");
   }).catch(function (e) { toast(e.message); });
 })();
 </script>

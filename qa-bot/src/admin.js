@@ -8,6 +8,7 @@ import * as db from "./db.js";
 import { PAGE, LOGIN_PAGE } from "./admin-page.js";
 import { FONTS } from "./fonts.js";
 import { postsApi, UserError } from "./posts.js";
+import { welcomeApi } from "./welcome.js";
 
 const LINK_TTL = 24 * 3600;
 const SESSION_TTL = 30 * 24 * 3600;
@@ -334,7 +335,8 @@ async function api(request, env, deps, url, session) {
     return json({ answer, noinfo, used, total: kb.entries.length });
   }
 
-  // Группт зар илгээх (зөвхөн үндсэн админ)
+  // Угтах мессеж, группт зар илгээх (зөвхөн үндсэн админ)
+  if (path === "/welcome" || path === "/welcome/test") return json(await welcomeApi(request, env, deps, session, path));
   if (path === "/posts" || path.startsWith("/posts/")) return json(await postsApi(request, env, deps, session, path));
 
   if (path === "/report" && method === "POST") {

@@ -19,6 +19,7 @@
 import * as db from "./db.js";
 import { handleAdmin, makeAdminLink } from "./admin.js";
 import { rememberGroup } from "./posts.js";
+import { welcome } from "./welcome.js";
 
 const DEFAULT_REPO = "pokemongolia/ard-bot";
 // Загвар бүр тусдаа үнэгүй хязгаартай тул нэгнийх дүүрвэл дараагийнхыг оролдоно.
@@ -56,8 +57,6 @@ const FULL_KB_CHARS = 15_000; // сан үүнээс бага бол бүтнэ�
 const CONTEXT_CHARS = 12_000; // том сангаас асуултад хамааралтайг сонгох хэмжээ
 const INBOX_PATH = "data/inbox.json"; // хариулж чадаагүй асуулт, 👎 үнэлгээ, сувгаас нэмсэн мэдээлэл
 const INBOX_MAX = 200;
-const WELCOME_ENABLED = false;
-const WELCOME_GAP_MS = 30_000;
 const HEADER =
   "# Ард ботын мэдээллийн сан\n\n" +
   "Энэ файлд бот асуултад хариулахдаа ашиглах мэдээлэл хадгалагдана.\n" +
@@ -77,7 +76,6 @@ function note(line) {
   if (recent.length > 15) recent.shift();
 }
 const lastAsk = new Map();
-const lastWelcome = new Map();
 const votes = new Set();
 let webhookChecked = false;
 
@@ -261,8 +259,8 @@ async function handleUpdate(update, env) {
   const msg = update.message;
   if (!msg || !msg.from) return;
   await rememberGroup(env, msg.chat).catch((e) => console.warn("group:", e));
-  // Шинэ гишүүнийг угтах мессеж унтраалттай (WELCOME_ENABLED = true болгож асаана)
-  if (msg.new_chat_members?.length) return WELCOME_ENABLED ? welcome(msg, env) : note("угтах: унтраалттай");
+  // Шинэ гишүүнийг угтах (самбарын "Угтах мессеж" хэсгээс асааж, унтраана)
+  if (msg.new_chat_members?.length) return note("угтах: " + (await welcome(msg, env, tg)));
   // Нэргүй (anonymous) админы мессеж GroupAnonymousBot-оос ирдэг тул sender_chat-тай бол зөвшөөрнө
   if (msg.from.is_bot && !msg.sender_chat) return note("алгаслаа: бот илгээсэн");
   const text = (msg.text ?? msg.caption ?? "").trim();
@@ -1190,26 +1188,6 @@ async function handleConflictButton(cq, env) {
       link_preview_options: { is_disabled: true },
     });
   }
-}
-
-// ---------------- Шинэ гишүүнийг угтах ----------------
-async function welcome(msg, env) {
-  const people = msg.new_chat_members.filter((u) => !u.is_bot);
-  if (!people.length || msg.chat.type === "private") return;
-  const last = lastWelcome.get(msg.chat.id) || 0;
-  if (Date.now() - last < WELCOME_GAP_MS) return note("угтах: хэт ойр тул алгаслаа");
-  lastWelcome.set(msg.chat.id, Date.now());
-  const me = await getMe(env);
-  const names = people.map((u) => u.first_name || u.username || "найз").slice(0, 5).join(", ");
-  return tg(env, "sendMessage", {
-    chat_id: msg.chat.id,
-    text:
-      `👋 Тавтай морил, ${names}!\n\n` +
-      `Асуулт байвал мессежийнхээ өмнө "?" тавиад бичээрэй, би хариулна 🤖\n` +
-      `Жишээ нь: ? Өсдөг машины хүү хэд вэ\n\n` +
-      `Эсвэл намайг @${me.username} гэж tag хийж асууж болно.`,
-    reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true },
-  });
 }
 
 // ---------------- Сувгийн постыг санд нэмэх (forwarder-оос дуудна) ----------------
