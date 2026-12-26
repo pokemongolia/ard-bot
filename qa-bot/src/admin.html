@@ -561,7 +561,7 @@
       <div class="filters">
         <input id="mSearch" class="field" type="search" placeholder="Нэр, хаяг, утсаар хайх" style="flex:1;min-width:220px">
         <select id="mCat" class="field" aria-label="Ангилал"></select>
-        <select id="mMiss" class="field" aria-label="Шүүлтүүр"><option value="">Бүгд</option><option value="photo">Зураггүй</option><option value="phone">Утасгүй</option><option value="address">Хаяггүй</option><option value="off">Идэвхгүй</option></select>
+        <select id="mMiss" class="field" aria-label="Шүүлтүүр"><option value="">Бүгд</option><option value="photo">Зураггүй</option><option value="phone">Утасгүй</option><option value="address">Хаяггүй</option><option value="map">Газрын зураггүй</option><option value="off">Идэвхгүй</option></select>
         <span class="count" id="mCount"></span>
       </div>
       <div class="ledger" id="mList"></div>
@@ -1039,7 +1039,7 @@
 
   // ---------- Мерчант ----------
   var mer = { list: [], cats: [], limit: PAGE_SIZE, drafts: [], run: 0 };
-  var M_FIELDS = [["name", "Нэр"], ["category", "Ангилал"], ["about", "Тайлбар", 1], ["address", "Хаяг. Олон салбартай бол мөр бүрд нэгийг бичнэ", 1], ["phone", "Утас"], ["hours", "Ажлын цаг"], ["facebook", "Facebook"], ["instagram", "Instagram"], ["website", "Вэбсайт"], ["aliases", "Өөр нэр, таслалаар. Жишээ нь: найк"]];
+  var M_FIELDS = [["name", "Нэр"], ["category", "Ангилал"], ["about", "Тайлбар", 1], ["address", "Хаяг. Олон салбартай бол мөр бүрд нэгийг бичнэ", 1], ["phone", "Утас"], ["hours", "Ажлын цаг"], ["facebook", "Facebook"], ["instagram", "Instagram"], ["website", "Вэбсайт"], ["map", "Google Maps-ийн холбоос"], ["aliases", "Өөр нэр, таслалаар. Жишээ нь: найк"]];
   function mKey(s) { return String(s || "").toLowerCase().replace(/ё/g, "е").replace(/[^a-z0-9а-яөү]/g, ""); }
   function mFind(name) { var k = mKey(name); return k ? mer.list.filter(function (m) { return mKey(m.name) === k; })[0] : null; }
   function mWait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
@@ -1055,7 +1055,7 @@
     var q = $("mSearch").value.trim().toLowerCase(), cat = $("mCat").value, miss = $("mMiss").value, b = $("mList");
     var list = mer.list.filter(function (m) {
       if (cat && m.category !== cat) return false;
-      if (miss === "photo" ? m.has_photo || m.photo_url : miss === "off" ? m.active : miss && m[miss]) return false;
+      if (miss === "photo" ? m.has_photo || m.photo_url : miss === "off" ? m.active : miss === "map" ? m.on_map : miss && m[miss]) return false;
       return !q || [m.name, m.aliases, m.address, m.phone, m.category].join(" ").toLowerCase().indexOf(q) >= 0 || (q.length > 2 && m.phone.replace(/\D/g, "").indexOf(q.replace(/\s/g, "")) >= 0);
     });
     $("mCount").textContent = mer.list.length ? list.length + " мерчант" : ""; b.innerHTML = "";
@@ -1121,6 +1121,7 @@
     save.addEventListener("click", function () {
       var v = { ardpay: pay.checked }; M_FIELDS.forEach(function (f) { v[f[0]] = inp[f[0]].value.trim(); });
       if (!v.name) { toast("Мерчантын нэрийг бичнэ үү."); inp.name.focus(); return; }
+      if (v.map && !/maps|google|goo\.gl/i.test(v.map) && !/^-?\d+\.\d+[,\s]+-?\d+\.\d+$/.test(v.map)) { toast("Google Maps-ийн холбоос биш байна."); inp.map.focus(); return; }
       if (draft) { Object.assign(m, v, { jpg: jpg }); done(); return; }
       if (!m.id && mFind(v.name)) { toast("«" + v.name + "» аль хэдийн бүртгэлтэй байна. Жагсаалтаас хайж засна уу."); return; }
       busy(save, true, "Хадгалж байна");
@@ -1128,6 +1129,10 @@
         .then(function (id) { return jpg ? api("/merchants/" + id + "/photo", { method: "POST", body: { jpg: jpg } }) : gone && m.id ? api("/merchants/" + id + "/photo", { method: "DELETE" }) : null; })
         .then(function () { done(); if (!m.id) mAliases(); }, function (e) { busy(save, false); toast(e.message); });
     });
+    // Зөв байршлыг админ өөрөө олж холбоосыг нь хуулна
+    inp.map.placeholder = "https://maps.app.goo.gl/…";
+    inp.map.parentNode.appendChild(el("button", { type: "button", class: "link go", style: "justify-self:start;padding-left:0", text: "Google Maps-аас хайх", onclick: function (e) { e.preventDefault(); window.open("https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent((inp.name.value.trim() || "") + " Улаанбаатар"), "_blank", "noopener"); } }));
+    inp.map.parentNode.appendChild(el("span", { text: "Google Maps дээр газраа олоод «Хуваалцах» → «Холбоос хуулах» дараад энд тавина." }));
     showImg();
     return el("div", {}, [grid, el("div", { class: "bar" }, [save, el("button", { class: "btn", text: "Болих", onclick: cancel })])]);
   }

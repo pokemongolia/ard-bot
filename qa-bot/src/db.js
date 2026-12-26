@@ -134,10 +134,12 @@ export async function ensureSchema(env) {
   if (schemaReady) return;
   await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)));
   // Хуучин санд ботын хариултын багана байхгүй бол нэмнэ (байвал алдаа өгөхийг үл тооно)
-  try {
-    await env.DB.prepare("ALTER TABLE questions ADD COLUMN a TEXT").run();
-  } catch {
-    /* багана аль хэдийн байна */
+  for (const col of ["questions ADD COLUMN a TEXT", "merchants ADD COLUMN map TEXT NOT NULL DEFAULT ''"]) {
+    try {
+      await env.DB.prepare("ALTER TABLE " + col).run();
+    } catch {
+      /* багана аль хэдийн байна */
+    }
   }
   schemaReady = true;
 }
@@ -168,7 +170,7 @@ async function bumpVersion(env) {
 }
 
 // ---------------- Мерчант ----------------
-const M_COLS = ["name", "category", "about", "address", "phone", "hours", "facebook", "instagram", "website", "aliases", "ardpay", "photo_url", "has_photo", "file_id", "source", "ext_id", "edited", "alias_done", "active"];
+const M_COLS = ["name", "category", "about", "address", "phone", "hours", "facebook", "instagram", "website", "map", "aliases", "ardpay", "photo_url", "has_photo", "file_id", "source", "ext_id", "edited", "alias_done", "active"];
 const M_SELECT = "SELECT id, " + M_COLS.join(", ") + ", updated_at FROM merchants";
 
 /** Мерчант өөрчлөгдсөнийг ботын кэшид мэдэгдэнэ */
