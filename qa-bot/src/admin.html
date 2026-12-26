@@ -378,6 +378,15 @@
   .hist .row1 { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; padding: 14px 20px; border-top: 1px solid var(--line); align-items: center; } .hist .row1:first-child { border-top: 0; }
   .hist b { font-weight: 600; display: block; overflow-wrap: anywhere; } .hist p { font-size: 13px; color: var(--muted); } .hist .acts { display: flex; gap: 14px; flex-wrap: wrap; justify-content: flex-end; }
 
+  /* Мерчант */
+  .mer { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 14px; padding: 14px 20px; border-top: 1px solid var(--line); } .mer:first-child { border-top: 0; }
+  .mer .th { width: 64px; height: 64px; border-radius: 12px; background: var(--muted-bg); object-fit: contain; display: grid; place-items: center; font-weight: 600; font-size: 20px; color: var(--muted); overflow: hidden; } img.th { background: #fff; border: 1px solid var(--line); }
+  .mer h3 { font-size: 15px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; display: flex; gap: 4px 8px; flex-wrap: wrap; align-items: center; } .mer p { font-size: 13.5px; color: var(--muted); overflow-wrap: anywhere; }
+  .mer .acts { display: flex; flex-wrap: wrap; gap: 0 16px; margin-top: 4px; } .mer.off h3, .mer.off p, .mer.off .th { opacity: .55; }
+  .mform { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; } .mform label { font-size: 13px; color: var(--muted); display: grid; gap: 4px; align-content: start; } .mform label .field { color: var(--text); } .mform .wide { grid-column: 1 / -1; } .mform textarea.field { min-height: 74px; }
+  .mform .ph { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; } .mform .ph img { width: 96px; height: 96px; object-fit: contain; background: #fff; border-radius: 12px; border: 1px solid var(--line); } .mform .ph input { display: none; } .mform .ph .btn { color: var(--text); font-size: 14px; }
+  .sheet + .ledger, .preview-head + .ledger { margin-top: 14px; } #mBulk, #mNew { margin-bottom: 18px; }
+
   #toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 12px); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 14px; font-weight: 500; opacity: 0; transition: opacity .18s, transform .18s; pointer-events: none; max-width: 90vw; z-index: 30; box-shadow: 0 16px 40px -12px rgba(0,0,0,.5); }
   #toast.show { opacity: 1; transform: translate(-50%, 0); }
   .spinner { display: inline-block; width: 15px; height: 15px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
@@ -433,6 +442,8 @@
     .bubble { max-width: 90%; }
     .kinds { grid-template-columns: repeat(5, 118px); overflow-x: auto; margin: 0 -16px; padding: 4px 16px 6px; scrollbar-width: none; }
     .cols { grid-template-columns: minmax(0, 1fr) 104px; } .pbtn { grid-template-columns: minmax(0, 1fr) auto; margin-bottom: 16px; } .pbtn .field:nth-child(2) { order: 3; } .pbtn .link { order: 4; } #pMode { display: flex; } #pMode button { flex: 1; padding: 7px 4px; font-size: 13px; }
+    #tab-merchants .head { gap: 12px; } #tab-merchants .head .grow { flex: 1 0 100%; } #tab-merchants .head .btn { flex: 1; justify-content: center; }
+    .mer { padding: 14px 16px; gap: 12px; grid-template-columns: 52px minmax(0, 1fr); } .mer .th { width: 52px; height: 52px; } .mform { grid-template-columns: minmax(0, 1fr); } .mer .mform, .mer .bar { margin-left: -64px; } #mMode { display: flex; } #mMode button { flex: 1; padding: 7px 4px; font-size: 13px; }
     .hist .row1 { grid-template-columns: 1fr; gap: 6px; padding: 14px 16px; } .hist .acts { justify-content: flex-start; }
     #toast { bottom: calc(78px + env(safe-area-inset-bottom)); }
   }
@@ -451,6 +462,7 @@
       <button role="tab" data-tab="add"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><span class="lb">Нэмэх</span></button>
       <button type="button" id="moreBtn" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="lb">Цэс</span></button>
       <div class="more-menu" id="moreMenu">
+      <button role="tab" data-tab="merchants"><svg viewBox="0 0 24 24"><path d="M4 10v9.500h16V10M3 9.500 5 4h14l2 5.500a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM9.500 19.500V14h5v5.500"/></svg><span class="lb">Мерчант</span></button>
       <div class="grp">Удирдлага</div>
       <button role="tab" data-tab="posts" id="postsTab" hidden><svg viewBox="0 0 24 24"><path d="M4 10v4h3l9 5V5l-9 5H4zM19.5 9a4 4 0 0 1 0 6M8 14.5 9.5 20"/></svg><span class="lb">Зар илгээх</span></button>
       <button role="tab" data-tab="welcome" id="welcomeTab" hidden><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.6-4 3.2-6 6.5-6 1.700 0 3.200.5 4.300 1.500M18.500 13.500v6M15.500 16.500h6"/></svg><span class="lb">Угтах мессеж</span></button>
@@ -513,6 +525,46 @@
       </div>
       <div class="ledger" id="entriesList"></div>
       <div class="bulk" id="bulkBar" hidden></div>
+    </section>
+
+    <section id="tab-merchants" hidden>
+      <div class="head">
+        <div class="grow"><h1>Мерчант</h1><p>Хүн ботоос дэлгүүрийн нэрээр асуухад бот зураг, хаяг, утас, холбоосыг нь тэр хүнд хариулж илгээнэ.</p></div>
+        <button class="btn" id="mOneBtn">Нэгийг нэмэх</button><button class="btn primary" id="mBulkBtn">Олноор оруулах</button>
+      </div>
+      <div class="sheet" id="mNew" hidden></div>
+      <div id="mBulk" hidden>
+        <div class="sheet">
+          <div class="modes" id="mMode"><button data-m="photo" aria-pressed="true">Зургууд</button><button data-m="table" aria-pressed="false">Хүснэгт, текст</button><button data-m="site" aria-pressed="false">ardcredit.com</button></div>
+          <div data-mm="photo">
+            <label class="drop" id="mDrop"><input id="mFiles" type="file" accept="image/*" multiple><span><b>Олон зураг зэрэг сонгох</b>Зураг дээрх нэр, хаяг, утсыг AI уншиж бөглөнө. Нэг зураг нэг мерчант болно.</span></label>
+            <p class="hint">Мерчант аль хэдийн бүртгэлтэй бол зургийн файлыг нэрээр нь нэрлээрэй, жишээ нь «Nike.jpg». Тэр мерчантад зургийг нь шууд холбоно.</p>
+          </div>
+          <div data-mm="table" hidden>
+            <textarea id="mText" class="field" style="min-height:170px" aria-label="Хүснэгт эсвэл текст" placeholder="Excel, Google Sheets-ээс хүснэгтээ толгой мөртэй нь хуулж тавина. Эсвэл олон мерчантын нэр, хаяг, утас, тайлбар бүхий текстийг энд хуулна."></textarea>
+            <p class="hint">Баганууд: Нэр, Ангилал, Тайлбар, Хаяг, Утас, Цаг, Facebook, Instagram, Вэбсайт. Дараалал хамаагүй, байхгүй багана байж болно.</p>
+            <div class="bar"><button class="btn primary" id="mTextBtn">Унших</button><button class="btn" id="mXlsBtn">Файл сонгох</button><input id="mXls" type="file" accept=".xlsx,.docx,.txt,.tsv,.csv" hidden></div>
+          </div>
+          <div data-mm="site" hidden>
+            <p>ardcredit.com дээрх ArdPay-ийн бүх мерчантыг зураг, хаяг, утас, холбоостой нь татна. Дахин татахад зөвхөн шинэ, өөрчлөгдсөн мэдээлэл орно. Таны гараар зассан мерчант хэвээрээ үлдэнэ.</p>
+            <div class="bar"><button class="btn primary" id="mSiteBtn">Сайтаас татах</button></div>
+          </div>
+          <p class="hint" id="mStatus" role="status"></p>
+        </div>
+        <div id="mDraftBox" hidden>
+          <div class="preview-head" style="margin-top:20px"><h2 id="mDraftH"></h2><button class="btn primary" id="mDraftSave">Бүгдийг хадгалах</button></div>
+          <div class="hint" style="margin:0 0 12px">Хадгалахаасаа өмнө утас, хаягийг нь шалгаарай.</div>
+          <div class="ledger" id="mDrafts"></div>
+        </div>
+      </div>
+      <div class="filters">
+        <input id="mSearch" class="field" type="search" placeholder="Нэр, хаяг, утсаар хайх" style="flex:1;min-width:220px">
+        <select id="mCat" class="field" aria-label="Ангилал"></select>
+        <select id="mMiss" class="field" aria-label="Шүүлтүүр"><option value="">Бүгд</option><option value="photo">Зураггүй</option><option value="phone">Утасгүй</option><option value="address">Хаяггүй</option><option value="off">Идэвхгүй</option></select>
+        <span class="count" id="mCount"></span>
+      </div>
+      <div class="ledger" id="mList"></div>
+      <datalist id="mCats"></datalist>
     </section>
 
     <section id="tab-add" hidden>
@@ -791,7 +843,7 @@
     if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
     var nb = document.querySelector('nav [data-tab="' + name + '"]'), cr = $("crumb"); cr.innerHTML = "";
     var sv = nb.querySelector("svg").cloneNode(true); sv.setAttribute("class", "i"); cr.appendChild(sv); cr.appendChild(el("span", { text: nb.querySelector(".lb").textContent }));
-    $("moreBtn").setAttribute("aria-selected", String(["posts", "welcome", "stats", "test", "admins"].indexOf(name) >= 0));
+    $("moreBtn").setAttribute("aria-selected", String(["merchants", "posts", "welcome", "stats", "test", "admins"].indexOf(name) >= 0));
     window.scrollTo(0, 0);
     if (loaders[name]) loaders[name]();
   }
@@ -983,6 +1035,186 @@
     setLive(!d.telegram.ok ? "bad" : warn ? "warn" : "ok", !d.telegram.ok ? "Бот холбогдоогүй" : warn ? "Анхаарах зүйл бий" : "Бот ажиллаж байна");
     if (state.home) { renderAlert(); renderKpis(); }
   }
+
+  // ---------- Мерчант ----------
+  var mer = { list: [], cats: [], limit: PAGE_SIZE, drafts: [], run: 0 };
+  var M_FIELDS = [["name", "Нэр"], ["category", "Ангилал"], ["about", "Тайлбар", 1], ["address", "Хаяг. Олон салбартай бол мөр бүрд нэгийг бичнэ", 1], ["phone", "Утас"], ["hours", "Ажлын цаг"], ["facebook", "Facebook"], ["instagram", "Instagram"], ["website", "Вэбсайт"], ["aliases", "Өөр нэр, таслалаар. Жишээ нь: найк"]];
+  function mKey(s) { return String(s || "").toLowerCase().replace(/ё/g, "е").replace(/[^a-z0-9а-яөү]/g, ""); }
+  function mFind(name) { var k = mKey(name); return k ? mer.list.filter(function (m) { return mKey(m.name) === k; })[0] : null; }
+  function mWait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+  loaders.merchants = function () {
+    return api("/merchants").then(function (d) {
+      mer.list = d.merchants; mer.cats = d.categories;
+      var sel = $("mCat"), was = sel.value; sel.innerHTML = ""; sel.appendChild(el("option", { value: "", text: "Бүх ангилал" })); $("mCats").innerHTML = "";
+      d.categories.forEach(function (c) { sel.appendChild(el("option", { value: c, text: c })); $("mCats").appendChild(el("option", { value: c })); });
+      sel.value = d.categories.indexOf(was) >= 0 ? was : ""; mRender();
+    }).catch(function (e) { toast(e.message); });
+  };
+  function mRender() {
+    var q = $("mSearch").value.trim().toLowerCase(), cat = $("mCat").value, miss = $("mMiss").value, b = $("mList");
+    var list = mer.list.filter(function (m) {
+      if (cat && m.category !== cat) return false;
+      if (miss === "photo" ? m.has_photo || m.photo_url : miss === "off" ? m.active : miss && m[miss]) return false;
+      return !q || [m.name, m.aliases, m.address, m.phone, m.category].join(" ").toLowerCase().indexOf(q) >= 0 || (q.length > 2 && m.phone.replace(/\D/g, "").indexOf(q.replace(/\s/g, "")) >= 0);
+    });
+    $("mCount").textContent = mer.list.length ? list.length + " мерчант" : ""; b.innerHTML = "";
+    if (!list.length) { b.appendChild(el("div", { class: "empty" }, mer.list.length ? [el("b", { text: "Тохирох мерчант олдсонгүй" }), "Хайлт эсвэл шүүлтүүрээ өөрчилнө үү."] : [el("b", { text: "Мерчант алга" }), "«Олноор оруулах» товчоор эхлээрэй."])); return; }
+    list.slice(0, mer.limit).forEach(function (m) { b.appendChild(mRow(m)); });
+    if (list.length > mer.limit) b.appendChild(el("div", { style: "text-align:center;padding:14px;border-top:1px solid var(--line)" }, [el("button", { class: "btn", text: "Цааш үзүүлэх (" + (list.length - mer.limit) + ")", onclick: function () { mer.limit += PAGE_SIZE; mRender(); } })]));
+  }
+  ["mSearch", "mCat", "mMiss"].forEach(function (id) { $(id).addEventListener("input", function () { mer.limit = PAGE_SIZE; mRender(); }); });
+  function mSrc(m) { return m.jpg ? "data:image/jpeg;base64," + m.jpg : m.has_photo ? "/admin/api/merchants/" + m.id + "/photo?v=" + encodeURIComponent(m.updated_at) : m.photo_url || ""; }
+  function mThumb(m) {
+    var letter = function () { return el("div", { class: "th", "aria-hidden": "true", text: (m.name || "?").charAt(0).toUpperCase() }); }, src = mSrc(m); if (!src) return letter();
+    var im = el("img", { class: "th", src: src, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }); im.addEventListener("error", function () { im.replaceWith(letter()); }); return im;
+  }
+  function mBody(m, pills) {
+    var a = (m.address || "").split("\n").filter(Boolean), soc = [["facebook", "Facebook"], ["instagram", "Instagram"], ["website", "Вэбсайт"]].filter(function (x) { return m[x[0]]; }).map(function (x) { return x[1]; });
+    return el("div", {}, [el("h3", {}, [m.name || "Нэргүй"].concat(pills.filter(Boolean))), m.category ? el("p", { text: m.category }) : null, a.length ? el("p", { text: a[0] + (a.length > 1 ? " (бас " + (a.length - 1) + " салбар)" : "") }) : null, m.phone || soc.length ? el("p", { text: [m.phone].concat(soc).filter(Boolean).join(", ") }) : null]);
+  }
+  function mPill(kind, t) { return el("span", { class: "pill " + kind, text: t }); }
+  function mRow(m) {
+    var body = mBody(m, [m.active ? null : mPill("bad", "Идэвхгүй"), mSrc(m) ? null : mPill("warn", "Зураггүй"), m.phone ? null : mPill("warn", "Утасгүй")]), row = el("div", { class: "mer" + (m.active ? "" : " off") }, [mThumb(m), body]), ed = null;
+    body.appendChild(el("div", { class: "acts" }, [
+      el("button", { class: "link", text: "Засах", onclick: function () { if (ed) { ed.remove(); ed = null; return; } ed = mEditor(m, function () { toast("Хадгаллаа"); loaders.merchants(); }, function () { ed.remove(); ed = null; }); body.appendChild(ed); } }),
+      el("button", { class: "link", text: "Надад илгээж үзэх", onclick: function (ev) { var t = ev.currentTarget; busy(t, true); api("/merchants/" + m.id, { method: "POST" }).then(function (r) { toast(r.photo || !mSrc(m) ? "Таны ботын хувийн чатад илгээлээ." : "Илгээлээ. Гэхдээ зураг нь явсангүй, зургийг өөрөө оруулж үзээрэй."); }, function (e) { toast(e.message); }).then(function () { busy(t, false); }); } }),
+      el("button", { class: "link", text: m.active ? "Идэвхгүй болгох" : "Идэвхжүүлэх", onclick: function () { api("/merchants/" + m.id, { method: "PUT", body: { active: !m.active } }).then(loaders.merchants, function (e) { toast(e.message); }); } }),
+      el("button", { class: "link danger", text: "Устгах", onclick: function (ev) { var t = ev.currentTarget; confirmPress(t, "Устгах уу?", function () { busy(t, true); api("/merchants/" + m.id, { method: "DELETE" }).then(function () { toast("Устгалаа"); loaders.merchants(); }, function (e) { busy(t, false); toast(e.message); }); }); } })
+    ]));
+    return row;
+  }
+  /** Зургийг 1280px хүртэл багасгаж JPEG болгоно (base64) */
+  function mShrink(file) {
+    return new Promise(function (ok, no) {
+      var im = new Image(), u = URL.createObjectURL(file);
+      im.onerror = function () { URL.revokeObjectURL(u); no(new Error("Энэ зургийг нээж чадсангүй.")); };
+      im.onload = function () {
+        var out = "", side = 1280, qu = .86;
+        for (var i = 0; i < 6; i++) {
+          var k = Math.min(1, side / Math.max(im.naturalWidth, im.naturalHeight)), cv = el("canvas", { width: Math.max(1, Math.round(im.naturalWidth * k)), height: Math.max(1, Math.round(im.naturalHeight * k)) }), c = cv.getContext("2d");
+          c.fillStyle = "#fff"; c.fillRect(0, 0, cv.width, cv.height); c.drawImage(im, 0, 0, cv.width, cv.height); out = cv.toDataURL("image/jpeg", qu).split(",")[1];
+          if (out.length < 800000) break; side *= .85; qu -= .06;
+        }
+        URL.revokeObjectURL(u); ok(out);
+      };
+      im.src = u;
+    });
+  }
+  function mBlob(jpg) { var s = atob(jpg), u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Blob([u], { type: "image/jpeg" }); }
+  function mRead(jpg) { var fd = new FormData(); fd.append("photo", mBlob(jpg), "m.jpg"); return api("/merchants/read", { method: "POST", body: fd }).then(function (d) { return d.item; }); }
+  /** Нэг мерчантын маягт. draft=true бол серверт хадгалахгүй, объектыг нь л өөрчилнө. */
+  function mEditor(m, done, cancel, draft) {
+    var inp = {}, jpg = m.jpg || "", gone = false, img = el("img", { alt: "" }), file = el("input", { type: "file", accept: "image/*" }), save = el("button", { class: "btn primary", text: draft ? "Болсон" : "Хадгалах" });
+    var ai = el("button", { type: "button", class: "btn", text: "Зургаас уншиж бөглөх" }), del = el("button", { type: "button", class: "link danger", text: "Зургийг арилгах" });
+    function showImg() { var s = gone ? "" : mSrc({ jpg: jpg, has_photo: m.has_photo, id: m.id, updated_at: m.updated_at, photo_url: m.photo_url }); img.hidden = !s; if (s) img.src = s; ai.hidden = !jpg; del.hidden = !s; }
+    file.addEventListener("change", function () { if (file.files[0]) mShrink(file.files[0]).then(function (j) { jpg = j; gone = false; showImg(); }, function (e) { toast(e.message); }); });
+    del.addEventListener("click", function () { jpg = ""; gone = true; file.value = ""; showImg(); });
+    ai.addEventListener("click", function () {
+      busy(ai, true, "Уншиж байна"); mRead(jpg).then(function (it) { M_FIELDS.forEach(function (f) { if (it[f[0]] && !inp[f[0]].value.trim()) inp[f[0]].value = it[f[0]]; }); toast("Хоосон талбаруудыг бөглөлөө. Шалгаарай."); }, function (e) { toast(e.message); }).then(function () { busy(ai, false); });
+    });
+    var grid = el("div", { class: "mform" }, [el("div", { class: "ph wide" }, [img, el("label", { class: "btn" }, ["Зураг сонгох", file]), ai, del])].concat(M_FIELDS.map(function (f) {
+      var n = inp[f[0]] = el(f[2] ? "textarea" : "input", { class: "field", type: f[2] ? null : "text", list: f[0] === "category" ? "mCats" : null, autocomplete: "off" }); n.value = m[f[0]] || "";
+      return el("label", { class: f[2] ? "wide" : "" }, [f[1], n]);
+    })));
+    var pay = el("input", { type: "checkbox" }); pay.checked = m.ardpay === undefined || Boolean(m.ardpay); grid.appendChild(el("div", { class: "wide" }, [el("label", { class: "check", style: "display:flex;margin:0" }, [pay, el("span", { text: "ArdPay-ээр хуваан төлж болно" })])]));
+    save.addEventListener("click", function () {
+      var v = { ardpay: pay.checked }; M_FIELDS.forEach(function (f) { v[f[0]] = inp[f[0]].value.trim(); });
+      if (!v.name) { toast("Мерчантын нэрийг бичнэ үү."); inp.name.focus(); return; }
+      if (draft) { Object.assign(m, v, { jpg: jpg }); done(); return; }
+      if (!m.id && mFind(v.name)) { toast("«" + v.name + "» аль хэдийн бүртгэлтэй байна. Жагсаалтаас хайж засна уу."); return; }
+      busy(save, true, "Хадгалж байна");
+      (m.id ? api("/merchants/" + m.id, { method: "PUT", body: v }).then(function () { return m.id; }) : api("/merchants", { method: "POST", body: v }).then(function (r) { return r.ids[0]; }))
+        .then(function (id) { return jpg ? api("/merchants/" + id + "/photo", { method: "POST", body: { jpg: jpg } }) : gone && m.id ? api("/merchants/" + id + "/photo", { method: "DELETE" }) : null; })
+        .then(function () { done(); if (!m.id) mAliases(); }, function (e) { busy(save, false); toast(e.message); });
+    });
+    showImg();
+    return el("div", {}, [grid, el("div", { class: "bar" }, [save, el("button", { class: "btn", text: "Болих", onclick: cancel })])]);
+  }
+  function mClose() { $("mNew").hidden = true; $("mNew").innerHTML = ""; }
+  $("mOneBtn").addEventListener("click", function () {
+    if (!$("mNew").hidden) return mClose();
+    $("mBulk").hidden = true; $("mNew").innerHTML = ""; $("mNew").appendChild(el("h2", { class: "st", text: "Шинэ мерчант" })); $("mNew").appendChild(mEditor({}, function () { toast("Нэмлээ"); mClose(); loaders.merchants(); }, mClose)); $("mNew").hidden = false;
+  });
+  $("mBulkBtn").addEventListener("click", function () { mClose(); $("mBulk").hidden = !$("mBulk").hidden; });
+  $("mMode").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button"); if (!b) return; var m = b.getAttribute("data-m");
+    document.querySelectorAll("#mMode button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+    document.querySelectorAll("[data-mm]").forEach(function (x) { x.hidden = x.getAttribute("data-mm") !== m; });
+  });
+  function mSay(t) { $("mStatus").textContent = t; }
+  function mDrafts() {
+    var b = $("mDrafts"); b.innerHTML = ""; $("mDraftBox").hidden = !mer.drafts.length; $("mDraftH").textContent = mer.drafts.length + " мерчант хадгалахад бэлэн";
+    mer.drafts.forEach(function (d) {
+      var old = mFind(d.name), body = mBody(d, [d.only ? mPill("ok", "Зураг нь нэмэгдэнэ") : old ? mPill("flat", "Бүртгэлтэй, шинэчилнэ") : mPill("ok", "Шинэ"), d.err ? mPill("warn", d.err) : null, d.phone || d.only ? null : mPill("warn", "Утасгүй")]), ed = null;
+      body.appendChild(el("div", { class: "acts" }, [
+        el("button", { class: "link", text: "Засах", onclick: function () { if (ed) { ed.remove(); ed = null; return; } ed = mEditor(d, function () { d.only = false; d.err = ""; mDrafts(); }, function () { ed.remove(); ed = null; }, true); body.appendChild(ed); } }),
+        el("button", { class: "link danger", text: "Хасах", onclick: function () { mer.drafts.splice(mer.drafts.indexOf(d), 1); mDrafts(); } })
+      ]));
+      b.appendChild(el("div", { class: "mer" }, [mThumb(d), body]));
+    });
+  }
+  function mPhotos(files) {
+    files = Array.prototype.filter.call(files, function (f) { return /^image\//.test(f.type); }); if (!files.length || mer.run) return;
+    mer.run = 1; $("mDraftSave").disabled = true; var i = 0, last = 0;
+    function next() {
+      if (i >= files.length) { mer.run = 0; $("mDraftSave").disabled = false; mSay(files.length + " зургийг уншлаа. Доороос шалгаад хадгална уу."); return; }
+      var f = files[i++], base = f.name.replace(/\.[^.]+$/, ""), hit = mFind(base) || mFind(base.replace(/[\s_()-]*\d+\)?$/, "")); mSay(i + "/" + files.length + " зургийг уншиж байна…");
+      return mShrink(f).then(function (jpg) {
+        if (hit) { mer.drafts.push({ name: hit.name, jpg: jpg, only: true }); return; }
+        return mWait(Math.max(0, last + 4500 - Date.now())).then(function () { last = Date.now(); return mRead(jpg); })
+          .then(function (it) { it.jpg = jpg; mer.drafts.push(it); }, function () { mer.drafts.push({ name: /^(img|image|photo|screenshot|viber|\d)/i.test(base) ? "" : base, jpg: jpg, err: "Уншиж чадсангүй, гараар бөглөнө үү" }); });
+      }).catch(function (e) { toast(f.name + ": " + e.message); }).then(function () { mDrafts(); return next(); });
+    }
+    next();
+  }
+  $("mFiles").addEventListener("change", function () { mPhotos($("mFiles").files); $("mFiles").value = ""; });
+  ["dragover", "dragleave", "drop"].forEach(function (t) { $("mDrop").addEventListener(t, function (e) { e.preventDefault(); $("mDrop").classList.toggle("over", t === "dragover"); if (t === "drop") mPhotos(e.dataTransfer.files); }); });
+  function mTable(btn, file) {
+    var text = $("mText").value.trim(); if (!file && !text) { toast("Хүснэгт эсвэл текстээ хуулж тавина уу."); return; }
+    busy(btn, true, "Уншиж байна"); var n = 0;
+    function step(fd) {
+      return api("/merchants/table", { method: "POST", body: fd }).then(function (r) {
+        r.items.forEach(function (x) { mer.drafts.push(x); }); n += r.items.length; mDrafts(); mSay(n + " мерчант уншлаа" + (r.rest ? ", үргэлжилж байна…" : ". Доороос шалгаад хадгална уу."));
+        if (r.rest) { var f2 = new FormData(); f2.append("text", r.rest); return mWait(4500).then(function () { return step(f2); }); }
+      });
+    }
+    var fd = new FormData(); if (file) fd.append("file", file, file.name); else fd.append("text", text);
+    step(fd).then(function () { if (!file) $("mText").value = ""; if (!n) mSay("Мерчант олдсонгүй."); }, function (e) { toast(e.message); mSay(n ? n + " мерчант уншаад зогслоо: " + e.message : e.message); }).then(function () { busy(btn, false); });
+  }
+  $("mTextBtn").addEventListener("click", function () { mTable($("mTextBtn")); });
+  $("mXlsBtn").addEventListener("click", function () { $("mXls").click(); });
+  $("mXls").addEventListener("change", function () { var f = $("mXls").files[0]; $("mXls").value = ""; if (f) mTable($("mXlsBtn"), f); });
+  $("mDraftSave").addEventListener("click", function () {
+    var btn = $("mDraftSave"), all = mer.drafts.slice(), bad = all.filter(function (d) { return !d.name; }); if (bad.length) { toast(bad.length + " мерчант нэргүй байна. «Засах» дээр дарж нэрийг нь бичнэ үү."); return; }
+    busy(btn, true, "Хадгалж байна"); var i = 0, added = 0, upd = 0;
+    function part() {
+      if (i >= all.length) return;
+      var chunk = all.slice(i, i + 25); i += 25;
+      return api("/merchants", { method: "POST", body: { items: chunk.map(function (d) { var o = { name: d.name }; if (!d.only) { M_FIELDS.forEach(function (f) { if (d[f[0]]) o[f[0]] = d[f[0]]; }); if (d.ardpay !== undefined) o.ardpay = d.ardpay; } return o; }) } }).then(function (r) {
+        added += r.added; upd += r.updated;
+        return chunk.reduce(function (p, d, k) { return p.then(function () { if (d.jpg) return api("/merchants/" + r.ids[k] + "/photo", { method: "POST", body: { jpg: d.jpg } }); }).then(function () { mer.drafts.splice(mer.drafts.indexOf(d), 1); }); }, Promise.resolve());
+      }).then(function () { mSay(Math.min(i, all.length) + "/" + all.length + " хадгаллаа…"); return part(); });
+    }
+    part().then(function () { mSay("Шинээр " + added + ", шинэчилсэн " + upd + " мерчант."); toast("Хадгаллаа"); mAliases(); }, function (e) { toast(e.message); mSay("Зарим нь хадгалагдсангүй: " + e.message); })
+      .then(function () { busy(btn, false); return loaders.merchants(); }).then(mDrafts);
+  });
+  /** Латин нэрийн кирилл хувилбарыг AI-аар нэмнэ ("Nike" → "найк") */
+  function mAliases() {
+    return api("/merchants/aliases", { method: "POST" }).then(function (r) { if (r.done && r.left) return mWait(4500).then(mAliases); });
+  }
+  $("mSiteBtn").addEventListener("click", function () {
+    var btn = $("mSiteBtn"), added = 0, upd = 0, n = 0, fail = []; busy(btn, true, "Татаж байна"); mSay("ardcredit.com-той холбогдож байна…");
+    api("/merchants/site").then(function (d) {
+      return d.categories.reduce(function (p, c, i) { return p.then(function () {
+        mSay((i + 1) + "/" + d.categories.length + ": " + c.name + "…");
+        return api("/merchants/site", { method: "POST", body: c }).then(function (r) { n += r.n; added += r.added; upd += r.updated; }, function (e) { fail.push(c.name + " (" + e.message + ")"); });
+      }); }, Promise.resolve());
+    }).then(function () {
+      if (!n) throw new Error("Сайтаас мерчант татаж чадсангүй. " + (fail[0] || ""));
+      var t = "Сайтаас " + n + " мерчант уншлаа. Шинээр " + added + ", шинэчилсэн " + upd + "." + (fail.length ? " Татаж чадаагүй ангилал: " + fail.join(", ") : ""); mSay(t + " Латин нэрсийн кирилл хувилбарыг нэмж байна…"); loaders.merchants();
+      return mAliases().then(function () { mSay(t); }, function () { mSay(t + " Кирилл хувилбарыг нэмж чадсангүй, дараа дахин татахад нэмнэ."); }).then(loaders.merchants);
+    }).catch(function (e) { mSay(e.message); }).then(function () { busy(btn, false); });
+  });
 
   // ---------- Мэдээлэл ----------
   function entryStatus(e) {
@@ -1526,7 +1758,7 @@
     api("/ask", { method: "POST", body: { q: q } }).then(function (d) {
       busy(b, false);
       wait.textContent = d.answer; if (d.noinfo) wait.classList.add("no");
-      out.insertBefore(el("div", { class: "note", text: d.noinfo ? "Санд мэдээлэл олдсонгүй. \"Нэмэх\" хэсгээс нэмж болно." : d.total + " мэдээллээс " + d.used + "-ийг ашиглан хариулсан" }), wait.nextSibling);
+      out.insertBefore(el("div", { class: "note", text: d.noinfo ? "Санд мэдээлэл олдсонгүй. \"Нэмэх\" хэсгээс нэмж болно." : (d.card ? "Группт «" + d.card.name + "»-ийн зураг, холбоостой карт болж очно" : d.total + " мэдээллээс " + d.used + "-ийг ашиглан хариулсан") }), wait.nextSibling);
     }).catch(function (e) { busy(b, false); wait.textContent = e.message; wait.classList.add("no"); });
   }
   $("testBtn").addEventListener("click", ask);

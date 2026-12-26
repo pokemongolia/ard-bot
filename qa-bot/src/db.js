@@ -5,6 +5,7 @@
  * questions – ирсэн асуултууд (статистик, хариулж чадаагүй асуултын жагсаалт)
  * meta      – тохиргоо, хувилбарын тоолуур гэх мэт
  * welcomes  – группт тавьсан угтах мессеж (өмнөхийг нь устгахад)
+ * merchants – ArdPay-ийн хамтрагч дэлгүүрүүд (зураг нь merchant_photos-д)
  * posts     – самбараас группт илгээсэн зарууд
  * convo     – хүн бүрийн сүүлийн асуулт/хариулт (ярианы санах ой, 1 хоног хадгална)
  */
@@ -48,6 +49,31 @@ const SCHEMA = [
     ts INTEGER NOT NULL,
     gone INTEGER NOT NULL DEFAULT 0
   )`,
+  `CREATE TABLE IF NOT EXISTS merchants (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT '',
+    about TEXT NOT NULL DEFAULT '',
+    address TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    hours TEXT NOT NULL DEFAULT '',
+    facebook TEXT NOT NULL DEFAULT '',
+    instagram TEXT NOT NULL DEFAULT '',
+    website TEXT NOT NULL DEFAULT '',
+    aliases TEXT NOT NULL DEFAULT '',
+    ardpay INTEGER NOT NULL DEFAULT 1,
+    photo_url TEXT NOT NULL DEFAULT '',
+    has_photo INTEGER NOT NULL DEFAULT 0,
+    file_id TEXT,
+    source TEXT NOT NULL DEFAULT 'manual',
+    ext_id TEXT,
+    edited INTEGER NOT NULL DEFAULT 0,
+    alias_done INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS merchant_photos (id INTEGER PRIMARY KEY, jpg TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS posts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     nonce TEXT NOT NULL UNIQUE,
@@ -119,6 +145,116 @@ async function bumpVersion(env) {
     "INSERT INTO meta (k, v) VALUES ('version', '1') ON CONFLICT(k) DO UPDATE SET v = CAST(CAST(v AS INTEGER) + 1 AS TEXT)",
   ).run();
   cache = { version: null, at: 0, rows: null };
+}
+
+// ---------------- Мерчант ----------------
+const M_COLS = ["name", "category", "about", "address", "phone", "hours", "facebook", "instagram", "website", "aliases", "ardpay", "photo_url", "has_photo", "file_id", "source", "ext_id", "edited", "alias_done", "active"];
+const M_SELECT = "SELECT id, " + M_COLS.join(", ") + ", updated_at FROM merchants";
+
+/** Мерчант өөрчлөгдсөнийг ботын кэшид мэдэгдэнэ */
+export const touch = (env) => bumpVersion(env);
+
+export async function listMerchants(env, activeOnly = false) {
+  await ensureSchema(env);
+  return (await env.DB.prepare(`${M_SELECT} ${activeOnly ? "WHERE active = 1 " : ""}ORDER BY name COLLATE NOCASE`).all()).results;
+}
+
+export async function getMerchant(env, id) {
+  await ensureSchema(env);
+  return env.DB.prepare(`${M_SELECT} WHERE id = ?`).bind(id).first();
+}
+
+export async function merchantCategories(env) {
+  await ensureSchema(env);
+  return (await env.DB.prepare("SELECT category, COUNT(*) AS n FROM merchants WHERE category <> '' GROUP BY category ORDER BY n DESC").all()).results.map((r) => r.category);
+}
+
+export async function insertMerchant(env, m, bump = true) {
+  await ensureSchema(env);
+  const keys = M_COLS.filter((k) => m[k] !== undefined);
+  const now = nowUB();
+  const r = await env.DB.prepare(`INSERT INTO merchants (${keys.join(", ")}, created_at, updated_at) VALUES (${keys.map(() => "?").join(", ")}, ?, ?) RETURNING id`).bind(...keys.map((k) => m[k]), now, now).first();
+  if (bump) await bumpVersion(env);
+  return r.id;
+}
+
+export async function updateMerchant(env, id, patch, bump = true) {
+  const keys = M_COLS.filter((k) => patch[k] !== undefined);
+  if (!keys.length) return;
+  await env.DB.prepare(`UPDATE merchants SET ${keys.map((k) => k + " = ?").join(", ")}, updated_at = ? WHERE id = ?`).bind(...keys.map((k) => patch[k]), nowUB(), id).run();
+  if (bump) await bumpVersion(env);
+}
+
+export async function deleteMerchant(env, id) {
+  await env.DB.batch([env.DB.prepare("DELETE FROM merchants WHERE id = ?").bind(id), env.DB.prepare("DELETE FROM merchant_photos WHERE id = ?").bind(id)]);
+  await bumpVersion(env);
+}
+
+export async function getMerchantPhoto(env, id) {
+  return (await env.DB.prepare("SELECT jpg FROM merchant_photos WHERE id = ?").bind(id).first())?.jpg || null;
+}
+
+/** jpg=null бол зургийг арилгана. Шинэ зургийг дараагийн илгээлтэд Telegram руу дахин хуулна. */
+export async function setMerchantPhoto(env, id, jpg) {
+  await env.DB.batch([
+    jpg ? env.DB.prepare("INSERT INTO merchant_photos (id, jpg) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET jpg = excluded.jpg").bind(id, jpg) : env.DB.prepare("DELETE FROM merchant_photos WHERE id = ?").bind(id),
+    env.DB.prepare(`UPDATE merchants SET has_photo = ?, file_id = NULL, edited = 1${jpg ? "" : ", photo_url = ''"}, updated_at = ? WHERE id = ?`).bind(jpg ? 1 : 0, nowUB(), id),
+  ]);
+  await bumpVersion(env);
+}
+
+export async function setMerchantFile(env, id, fileId) {
+  await env.DB.prepare("UPDATE merchants SET file_id = ? WHERE id = ?").bind(fileId, id).run();
+}
+
+const NO_ALIAS = "alias_done = 0 AND aliases = '' AND name GLOB '*[A-Za-z]*'";
+export async function merchantsWithoutAlias(env, limit) {
+  await ensureSchema(env);
+  return (await env.DB.prepare(`SELECT id, name FROM merchants WHERE ${NO_ALIAS} ORDER BY id LIMIT ?`).bind(limit).all()).results;
+}
+export async function countWithoutAlias(env) {
+  return (await env.DB.prepare(`SELECT COUNT(*) AS n FROM merchants WHERE ${NO_ALIAS}`).first()).n;
+}
+export async function saveAliases(env, list) {
+  await env.DB.batch(list.map((x) => env.DB.prepare("UPDATE merchants SET aliases = ?, alias_done = 1 WHERE id = ?").bind(x.aliases, x.id)));
+  await bumpVersion(env);
+}
+
+/** Сайтаас татсан мерчантуудыг нэмнэ, шинэчилнэ. Админ гараар зассан мэдээллийг дарж бичихгүй. */
+export async function upsertSite(env, items, norm) {
+  const all = await listMerchants(env);
+  const byExt = new Map(all.filter((m) => m.ext_id).map((m) => [String(m.ext_id), m]));
+  const byName = new Map(all.map((m) => [norm(m.name), m]));
+  const stmts = [];
+  let added = 0;
+  let updated = 0;
+  const now = nowUB();
+  for (const it of items) {
+    const old = byExt.get(it.ext_id) || byName.get(norm(it.name));
+    if (!old) {
+      const row = { ...it, source: "ardcredit" };
+      const keys = M_COLS.filter((k) => row[k] !== undefined);
+      stmts.push(env.DB.prepare(`INSERT INTO merchants (${keys.join(", ")}, created_at, updated_at) VALUES (${keys.map(() => "?").join(", ")}, ?, ?)`).bind(...keys.map((k) => row[k]), now, now));
+      byName.set(norm(it.name), { ...row, dup: true });
+      added++;
+      continue;
+    }
+    if (old.dup) continue; // сайтад хоёр удаа бичигдсэн
+    // Гараар зассан бол зөвхөн хоосон талбарыг нөхнө
+    const patch = {};
+    for (const k of ["name", "category", "about", "address", "phone", "facebook", "instagram", "website", "photo_url", "ext_id"]) {
+      if (it[k] && it[k] !== old[k] && (!old.edited || !old[k])) patch[k] = it[k];
+    }
+    if (old.edited && old.has_photo) delete patch.photo_url;
+    if (patch.photo_url) patch.file_id = null;
+    const keys = Object.keys(patch);
+    if (!keys.length) continue;
+    stmts.push(env.DB.prepare(`UPDATE merchants SET ${keys.map((k) => k + " = ?").join(", ")}, updated_at = ? WHERE id = ?`).bind(...keys.map((k) => patch[k]), now, old.id));
+    updated++;
+  }
+  for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40));
+  if (stmts.length) await bumpVersion(env);
+  return { added, updated };
 }
 
 // ---------------- Угтах мессеж ----------------

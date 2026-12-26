@@ -20,6 +20,7 @@ import * as db from "./db.js";
 import { handleAdmin, makeAdminLink } from "./admin.js";
 import { rememberGroup } from "./posts.js";
 import { welcome } from "./welcome.js";
+import { resolve as findMerchants, sendCard, listText, merchantBlock, cardPlain, kbLines } from "./merchants.js";
 
 const DEFAULT_REPO = "pokemongolia/ard-bot";
 // Загвар бүр тусдаа үнэгүй хязгаартай тул нэгнийх дүүрвэл дараагийнхыг оролдоно.
@@ -851,6 +852,7 @@ async function answer(msg, question, env, target = null) {
 
   let reply;
   let answered = false;
+  let noinfo = false;
   const who = target ? target.from?.first_name || "" : msg.sender_chat ? "Админ" : msg.from.first_name || "";
   const replyTo = target ? { chat: msg.chat, message_id: target.message_id } : msg;
   // Ярианы санах ой: энэ хүний сүүлийн 30 минутын асуулт/хариулт
@@ -858,10 +860,21 @@ async function answer(msg, question, env, target = null) {
   const history = await loadHistory(env, msg, uid, target);
   // ArdCoin-ий ханш асуусан бол IDAX-аас шууд ханшийг татаж хариултад ашиглана
   const price = isPriceQuestion(question, history) ? await fetchArdPrice() : null;
+  // Мерчантын нэр дурдсан бол зурагтай картыг нь илгээнэ. Зөвхөн хаяг, утас зэргийг асуусан бол AI хэрэггүй.
+  const mr = price ? { hits: [], direct: false } : await findMerchants(env, question, history).catch((e) => (console.error("merchant:", e), { hits: [], direct: false }));
+  const one = mr.hits.length === 1 ? mr.hits[0] : null;
+  if (mr.direct) {
+    const a = one ? cardPlain(one) : listText(mr.hits);
+    await db.logQuestion(env, { q: truncate(question, 300), who, chat: msg.chat.id, status: "answered", a: truncate(a, 900) }).catch((e) => console.warn("log:", e));
+    await db.addTurn(env, { chat: msg.chat.id, uid, q: one ? `${question} (${one.name})` : question, a: truncate(a, 900) }).catch((e) => console.warn("convo:", e));
+    note(`мерчант: ${mr.hits.map((m) => m.name).join(", ")}`);
+    return one ? sendCard(env, tg, replyTo, one) : send(env, replyTo, truncate(a, MAX_TG_TEXT));
+  }
   try {
-    const ctx = (price ? livePriceBlock(price) + "\n\n" : "") + selectContext(kbData, question, history);
+    const ctx = (price ? livePriceBlock(price) + "\n\n" : "") + (mr.hits.length ? merchantBlock(mr.hits) + "\n\n" : "") + selectContext(kbData, question, history);
     reply = await askGemini(env, ctx, truncate(question, MAX_QUESTION), who, history);
     if (/^\s*\[NOINFO\]/i.test(reply)) {
+      noinfo = true;
       reply = reply.replace(/^\s*\[NOINFO\]\s*/i, "") || "Энэ талаар надад мэдээлэл алга байна. Админаас асуугаарай.";
       await db.logQuestion(env, { q: truncate(question, 300), who, chat: msg.chat.id, status: "unanswered" }).catch((e) => console.warn("log:", e));
     } else {
@@ -878,6 +891,11 @@ async function answer(msg, question, env, target = null) {
       reply = priceReply(price);
       await db.logQuestion(env, { q: truncate(question, 300), who, chat: msg.chat.id, status: "answered", a: reply }).catch(() => {});
       return send(env, replyTo, reply);
+    }
+    if (one) {
+      // AI ажиллахгүй байсан ч мерчантын хаяг, утсыг илгээнэ
+      await db.logQuestion(env, { q: truncate(question, 300), who, chat: msg.chat.id, status: "answered", a: truncate(cardPlain(one), 900) }).catch(() => {});
+      return sendCard(env, tg, replyTo, one);
     }
     const quota = /\b429\b|quota|exhausted/i.test(err);
     const busy = !quota && /\b503\b|overloaded|high demand|UNAVAILABLE/i.test(err);
@@ -896,6 +914,7 @@ async function answer(msg, question, env, target = null) {
       });
     }
   }
+  if (one && (answered || noinfo)) return sendCard(env, tg, replyTo, one, reply);
   // 👍/👎 товч унтраалттай. Буцааж асаах бол FEEDBACK_BUTTONS = true болгоно.
   return send(env, replyTo, truncate(reply, MAX_TG_TEXT), true, answered && FEEDBACK_BUTTONS ? FEEDBACK_MARKUP : undefined);
 }
@@ -909,12 +928,13 @@ async function loadHistory(env, msg, uid, target) {
   }
   // Ботын хариулт дээр reply хийсэн бол тэр хариултыг (өөр хүнийх байсан ч) ярианд оруулна
   const r = target ? null : msg.reply_to_message;
-  if (r?.from?.is_bot && r.text) {
+  const said = r?.text || r?.caption || "";
+  if (r?.from?.is_bot && said) {
     const me = await getMe(env).catch(() => null);
-    if (me && r.from.id === me.id && !turns.some((t) => t.a.trim() === r.text.trim())) {
+    if (me && r.from.id === me.id && !turns.some((t) => t.a.trim() === said.trim())) {
       const prevQ = String(r.reply_to_message?.text || r.reply_to_message?.caption || "")
         .replace(/@\w+/g, "").replace(/^[?？]+\s*/, "").trim();
-      turns = [...turns.slice(-(MEMORY_TURNS - 1)), { q: truncate(prevQ, 300), a: truncate(r.text, 500) }];
+      turns = [...turns.slice(-(MEMORY_TURNS - 1)), { q: truncate(prevQ, 300), a: truncate(said, 500) }];
     }
   }
   return turns;
@@ -1341,7 +1361,7 @@ async function loadKb(env) {
   if (!db.hasDb(env)) return loadKnowledge(env); // D1 холбоогүй үед хуучин горим
   const c = await db.activeEntries(env);
   if (kbMemo.version === c.version && kbMemo.kb) return kbMemo.kb;
-  const entries = c.rows.map(fmtEntry);
+  const entries = [...c.rows.map(fmtEntry), ...(await kbLines(env).catch((e) => (console.warn("merchants:", e), [])))];
   const kb = { sha: "v" + c.version, entries, text: HEADER.trim() + "\n" + entries.map((e) => SEP + e).join("") + "\n" };
   kbMemo = { version: c.version, kb };
   return kb;
@@ -1778,6 +1798,7 @@ function nowUB() {
 
 // Удирдлагын хуудсанд хэрэгтэй функцүүд
 const adminDeps = {
+  callGemini,
   getMe,
   extractEntries,
   askGemini,
