@@ -1416,8 +1416,36 @@ function selectContext(kb, question, prior = []) {
     });
     kbIndex = { key, sets, df, sdf: null };
   }
-  // Галигийн индексийг латин үсэгтэй асуулт ирсэн үед л, үг тус бүрд нэг удаа бодно (Worker-ийн CPU хязгаартай)
-  if (!kbIndex.sdf && /[a-z]{2}/i.test(question + prior.map((t) => t.q || "").join(""))) {
+  const n = kb.entries.length;
+  // Хайх үгс: { t, жин, галиг эсэх }
+  const terms = new Map();
+  const add = (text, weight, translit = true) => {
+    for (const raw of text.toLowerCase().replace(/ё/g, "е").split(WORD_SPLIT)) {
+      const w = /[a-z]/.test(raw) && /^[a-z8]+$/.test(raw) ? raw.replace(/8/g, "o") : raw; // "n8hts8l" = нөхцөл
+      if (w.length < 2 || STOP.has(w)) continue;
+      const [t] = stems(w);
+      if (!t) continue;
+      const direct = kbIndex.df.has(t);
+      if (direct || !isLatin(w)) {
+        if (!terms.has(t)) terms.set(t, { weight, sound: false });
+        // Латин богино үг санд байгаа англи үгтэй санамсаргүй таарч болох тул галигаар нь ч хайна
+        if (!isLatin(w)) continue;
+      }
+      if (!translit) continue;
+      const forms = sounds(w);
+      if (forms.some((f) => STOP_SOUNDS.has(f))) continue;
+      if (!/[aeiou]/.test(forms[0]) && forms[0].length > 3) terms.set("~" + bones(forms[0]), { weight, sound: true });
+      else for (const f of forms) if (f.length > 1 && !terms.has("~" + cut(f))) terms.set("~" + cut(f), { weight, sound: true });
+    }
+  };
+  add(question, 1);
+  const short = new Set([...terms.keys()]).size <= 3; // "ямар нөхцөлтэй вэ?" – сэдэв нь өмнөх хариултад байгаа
+  prior.slice(-2).reverse().forEach((t, i) => {
+    add(t.q || "", i ? 0.4 : 0.7);
+    if (!i) add(t.a || "", short ? 0.6 : 0.3, false); // ботын хариулт дахь латин үг бол нэр, холбоос: галиглахгүй
+  });
+  // Галигийн индексийг галигаар хайх үг байгаа үед л, үг тус бүрд нэг удаа бодно (Worker-ийн CPU хязгаартай)
+  if (!kbIndex.sdf && [...terms.values()].some((t) => t.sound)) {
     const memo = new Map();
     const snd = (t) => {
       let v = memo.get(t);
@@ -1437,33 +1465,6 @@ function selectContext(kb, question, prior = []) {
     }
     kbIndex.sdf = sdf;
   }
-  const n = kb.entries.length;
-  // Хайх үгс: { t, жин, галиг эсэх }
-  const terms = new Map();
-  const add = (text, weight) => {
-    for (const raw of text.toLowerCase().replace(/ё/g, "е").split(WORD_SPLIT)) {
-      const w = /[a-z]/.test(raw) && /^[a-z8]+$/.test(raw) ? raw.replace(/8/g, "o") : raw; // "n8hts8l" = нөхцөл
-      if (w.length < 2 || STOP.has(w)) continue;
-      const [t] = stems(w);
-      if (!t) continue;
-      const direct = kbIndex.df.has(t);
-      if (direct || !isLatin(w)) {
-        if (!terms.has(t)) terms.set(t, { weight, sound: false });
-        // Латин богино үг санд байгаа англи үгтэй санамсаргүй таарч болох тул галигаар нь ч хайна
-        if (!isLatin(w)) continue;
-      }
-      const forms = sounds(w);
-      if (forms.some((f) => STOP_SOUNDS.has(f))) continue;
-      if (!/[aeiou]/.test(forms[0]) && forms[0].length > 3) terms.set("~" + bones(forms[0]), { weight, sound: true });
-      else for (const f of forms) if (f.length > 1 && !terms.has("~" + cut(f))) terms.set("~" + cut(f), { weight, sound: true });
-    }
-  };
-  add(question, 1);
-  const short = new Set([...terms.keys()]).size <= 3; // "ямар нөхцөлтэй вэ?" – сэдэв нь өмнөх хариултад байгаа
-  prior.slice(-2).reverse().forEach((t, i) => {
-    add(t.q || "", i ? 0.4 : 0.7);
-    if (!i) add(t.a || "", short ? 0.6 : 0.3);
-  });
   const scored = kbIndex.sets.map((s, i) => {
     let score = 0;
     for (const [k, { weight, sound }] of terms) {
