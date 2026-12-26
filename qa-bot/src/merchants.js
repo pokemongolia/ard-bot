@@ -267,13 +267,39 @@ export function mapButtons(m) {
   return [...out.values()].slice(0, 4);
 }
 
+/** Яг цэг нь мэдэгдэхгүй бол зөвхөн нэрээр нь хайх товч. Хаягийн бичвэрийг оруулбал Google өөр газар заадаг. */
+function searchButton(m) {
+  const real = lines(m.address).filter((a) => !/^(https?:|www\.|онлайн|online|захиалга)|^\S+\.(mn|com|shop|net)$/i.test(a));
+  if (!real.length || !m.name) return [];
+  const city = real.length === 1 ? real[0].match(/дархан|эрдэнэт/i)?.[0] : "";
+  return [{ text: "🔎 Google Maps-аас хайх", url: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(`${m.name} ${city || "Улаанбаатар"}`) }];
+}
+
+/** Админ ботын картад байршил эсвэл Google Maps-ийн холбоосоор хариулбал (reply) тэр мерчантад тавина. Хамаагүй бол null. */
+export async function setMapByReply(env, msg) {
+  const card = msg.reply_to_message;
+  const loc = msg.venue?.location || msg.location;
+  const link = loc ? `${loc.latitude.toFixed(6)}, ${loc.longitude.toFixed(6)}` : (msg.text || "").match(/https?:\/\/\S+/)?.[0];
+  if (!card?.from?.is_bot || !link || !db.hasDb(env)) return null;
+  const map = cleanUrl(link, "map");
+  if (!map) return null;
+  // Картын нэр эхний хэдэн мөрийн нэгэнд бичигдсэн байдаг
+  const list = await db.listMerchants(env);
+  const head = String(card.caption || card.text || "").split("\n").slice(0, 5);
+  const m = head.map((l) => findSame(list, l)).find(Boolean);
+  if (!m) return { ok: false };
+  await db.updateMerchant(env, m.id, { map, edited: 1 });
+  return { ok: true, name: m.name };
+}
+
 export function cardButtons(m) {
   const b = [
     m.facebook && { text: "Facebook", url: m.facebook },
     m.instagram && { text: "Instagram", url: m.instagram },
     m.website && { text: "🌐 Вэбсайт", url: m.website },
   ].filter(Boolean);
-  b.push(...mapButtons(m));
+  const pins = mapButtons(m);
+  b.push(...(pins.length ? pins : searchButton(m)));
   const rows = [];
   for (let i = 0; i < b.length; i += 2) rows.push(b.slice(i, i + 2));
   return rows;

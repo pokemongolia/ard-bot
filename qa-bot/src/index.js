@@ -21,7 +21,7 @@ import { handleAdmin, makeAdminLink } from "./admin.js";
 import { rememberGroup } from "./posts.js";
 import { welcome } from "./welcome.js";
 import { isForward, collect, button as forwardButton } from "./merchant-forward.js";
-import { resolve as findMerchants, sendCard, listText, merchantBlock, cardPlain, kbLines } from "./merchants.js";
+import { resolve as findMerchants, setMapByReply, sendCard, listText, merchantBlock, cardPlain, kbLines } from "./merchants.js";
 
 const DEFAULT_REPO = "pokemongolia/ard-bot";
 // Загвар бүр тусдаа үнэгүй хязгаартай тул нэгнийх дүүрвэл дараагийнхыг оролдоно.
@@ -268,6 +268,11 @@ async function handleUpdate(update, env) {
   if (msg.from.is_bot && !msg.sender_chat) return note("алгаслаа: бот илгээсэн");
   const text = (msg.text ?? msg.caption ?? "").trim();
   const hasMedia = Boolean(msg.photo?.length || msg.document);
+  // Мерчантын картад байршил, Google Maps-ийн холбоосоор хариулах: тэр мерчантын байршлыг тавина
+  if (msg.chat.type === "private" && msg.reply_to_message && (await isAdminUser(env, msg.from.id))) {
+    const r = await setMapByReply(env, msg);
+    if (r) return send(env, msg, r.ok ? `✅ «${r.name}»-ийн байршлыг хадгаллаа. Одооноос картын «Газрын зураг» товч яг энэ цэгийг заана.` : "🤔 Аль мерчант болохыг таньсангүй. Эхлээд мерчантыг хадгалаад, картад нь хариулж (reply) байршлаа илгээнэ үү.");
+  }
   // Админ хувийн чатад дамжуулсан (forward) мессеж: мерчант байвал карт болгож, хадгалахын өмнө асууна
   if (msg.chat.type === "private" && isForward(msg) && (await isAdminUser(env, msg.from.id))) return collect(msg, env, forwardDeps);
   if (!text && !hasMedia) return note("алгаслаа: текст, файл алга");
@@ -331,6 +336,7 @@ async function handleCommand(msg, text, env, isAdmin, me) {
       "\n\n👑 Админ командууд (энэ хувийн чатад):\n" +
       "• Текст, зураг, PDF, Excel, Word, CSV илгээвэл AI уншаад сэдэв тус бүрээр нь тусдаа мэдээлэл болгон хадгална\n" +
       "• Мерчантын зураг, тайлбарыг өөр чатаас дамжуулбал (forward) карт болгож, хадгалах эсэхийг асууна\n" +
+      "• Мерчантын картад байршил эсвэл Google Maps-ийн холбоосоор хариулбал (reply) газрын зургийг нь тавина\n" +
       "• Сайтын холбоос илгээвэл тэр хуудсыг уншиж мэдээлэл болгон хадгална (дахин илгээвэл шинэчилнэ)\n" +
       "• \"!\"-ээр эхэлсэн текстийг AI-гүйгээр яг байгаагаар нь хадгална\n" +
       "• /admin – удирдлагын вэб хуудасны холбоос авах\n" +
