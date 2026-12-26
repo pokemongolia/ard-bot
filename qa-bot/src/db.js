@@ -6,6 +6,7 @@
  * meta      – тохиргоо, хувилбарын тоолуур гэх мэт
  * welcomes  – группт тавьсан угтах мессеж (өмнөхийг нь устгахад)
  * merchants – ArdPay-ийн хамтрагч дэлгүүрүүд (зураг нь merchant_photos-д)
+ * merchant_inbox, merchant_drafts – бот руу дамжуулсан, админ шийдээгүй байгаа мерчантууд
  * posts     – самбараас группт илгээсэн зарууд
  * convo     – хүн бүрийн сүүлийн асуулт/хариулт (ярианы санах ой, 1 хоног хадгална)
  */
@@ -74,6 +75,25 @@ const SCHEMA = [
     updated_at TEXT NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS merchant_photos (id INTEGER PRIMARY KEY, jpg TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS merchant_inbox (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat INTEGER NOT NULL,
+    mid INTEGER NOT NULL,
+    data TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    claimed INTEGER NOT NULL DEFAULT 0,
+    batch INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS merchant_drafts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat INTEGER NOT NULL,
+    batch INTEGER NOT NULL,
+    data TEXT NOT NULL,
+    jpg TEXT,
+    file_id TEXT,
+    mid INTEGER,
+    at INTEGER NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS posts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     nonce TEXT NOT NULL UNIQUE,
@@ -255,6 +275,58 @@ export async function upsertSite(env, items, norm) {
   for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40));
   if (stmts.length) await bumpVersion(env);
   return { added, updated };
+}
+
+// ---------------- Бот руу дамжуулсан мерчант ----------------
+const DRAFT_KEEP_MS = 7 * 86400e3;
+const marks = (a) => a.map(() => "?").join(", ");
+
+export async function inboxAdd(env, chat, mid, data) {
+  await ensureSchema(env);
+  return (await env.DB.prepare("INSERT INTO merchant_inbox (chat, mid, data, at) VALUES (?, ?, ?, ?) RETURNING id").bind(chat, mid, data, Date.now()).first()).id;
+}
+export async function inboxLast(env, chat) {
+  return (await env.DB.prepare("SELECT MAX(id) AS id FROM merchant_inbox WHERE chat = ? AND batch IS NULL").bind(chat).first())?.id;
+}
+/** Уншаагүй мессежүүд, чатын дарааллаар. Уншиж эхлээд тасарсныг (claimed хуучин) дахин авна. */
+export async function inboxPending(env, chat, stuckBefore) {
+  await ensureSchema(env);
+  return (await env.DB.prepare("SELECT id, data FROM merchant_inbox WHERE chat = ? AND batch IS NULL AND claimed < ? ORDER BY mid LIMIT 100").bind(chat, stuckBefore).all()).results;
+}
+export async function inboxClaim(env, ids, now, stuckBefore) {
+  const r = await env.DB.prepare(`UPDATE merchant_inbox SET claimed = ? WHERE id IN (${marks(ids)}) AND claimed < ? RETURNING id`).bind(now, ...ids, stuckBefore).all();
+  return r.results.length === ids.length;
+}
+export async function inboxRelease(env, ids) {
+  await env.DB.prepare(`UPDATE merchant_inbox SET claimed = 0 WHERE id IN (${marks(ids)})`).bind(...ids).run();
+}
+export async function inboxFinish(env, used, other, batch) {
+  const old = Date.now() - DRAFT_KEEP_MS;
+  await env.DB.batch([
+    ...(used.length ? [env.DB.prepare(`DELETE FROM merchant_inbox WHERE id IN (${marks(used)})`).bind(...used)] : []),
+    ...(other.length ? [env.DB.prepare(`UPDATE merchant_inbox SET batch = ? WHERE id IN (${marks(other)})`).bind(batch, ...other)] : []),
+    env.DB.prepare("DELETE FROM merchant_inbox WHERE at < ?").bind(old),
+    env.DB.prepare("DELETE FROM merchant_drafts WHERE at < ?").bind(old),
+  ]);
+}
+/** Мерчантад хамаагүй байсан мессежүүд. peek биш бол авсныг нь жагсаалтаас хасна. */
+export async function inboxOther(env, chat, batch, limit, peek = false) {
+  await ensureSchema(env);
+  const pick = "SELECT id FROM merchant_inbox WHERE chat = ? AND batch = ? ORDER BY mid LIMIT ?";
+  const { results } = await env.DB.prepare(peek ? pick : `DELETE FROM merchant_inbox WHERE id IN (${pick}) RETURNING mid, data`).bind(chat, batch, limit).all();
+  return peek ? results : results.sort((a, b) => a.mid - b.mid);
+}
+export async function draftAdd(env, d) {
+  return (await env.DB.prepare("INSERT INTO merchant_drafts (chat, batch, data, jpg, file_id, at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id").bind(d.chat, d.batch, d.data, d.jpg, d.file_id, Date.now()).first()).id;
+}
+export async function draftMessage(env, id, mid) {
+  await env.DB.prepare("UPDATE merchant_drafts SET mid = ? WHERE id = ?").bind(mid, id).run();
+}
+/** Ноорогуудыг авч устгана (товчийг хоёр дарахад хоёр хадгалахгүй) */
+export async function draftsTake(env, chat, by, value) {
+  await ensureSchema(env);
+  const { results } = await env.DB.prepare(`DELETE FROM merchant_drafts WHERE chat = ? AND ${by === "batch" ? "batch" : "id"} = ? RETURNING id, data, jpg, file_id, mid`).bind(chat, value).all();
+  return results.sort((a, b) => a.id - b.id);
 }
 
 // ---------------- Угтах мессеж ----------------

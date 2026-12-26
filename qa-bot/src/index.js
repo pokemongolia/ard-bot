@@ -20,6 +20,7 @@ import * as db from "./db.js";
 import { handleAdmin, makeAdminLink } from "./admin.js";
 import { rememberGroup } from "./posts.js";
 import { welcome } from "./welcome.js";
+import { isForward, collect, button as forwardButton } from "./merchant-forward.js";
 import { resolve as findMerchants, sendCard, listText, merchantBlock, cardPlain, kbLines } from "./merchants.js";
 
 const DEFAULT_REPO = "pokemongolia/ard-bot";
@@ -138,6 +139,7 @@ export default {
         await sendDailyReport(env, true).catch((e) => console.error("report:", e));
         await db.pruneQuestions(env).catch((e) => console.error("prune:", e));
         await db.pruneConvo(env).catch((e) => console.error("prune convo:", e));
+        await db.inboxFinish(env, [], [], 0).catch((e) => console.error("prune inbox:", e));
         await backupToGitHub(env).catch((e) => console.error("backup:", e));
       })(),
     );
@@ -266,6 +268,8 @@ async function handleUpdate(update, env) {
   if (msg.from.is_bot && !msg.sender_chat) return note("алгаслаа: бот илгээсэн");
   const text = (msg.text ?? msg.caption ?? "").trim();
   const hasMedia = Boolean(msg.photo?.length || msg.document);
+  // Админ хувийн чатад дамжуулсан (forward) мессеж: мерчант байвал карт болгож, хадгалахын өмнө асууна
+  if (msg.chat.type === "private" && isForward(msg) && (await isAdminUser(env, msg.from.id))) return collect(msg, env, forwardDeps);
   if (!text && !hasMedia) return note("алгаслаа: текст, файл алга");
 
   const me = await getMe(env);
@@ -326,6 +330,7 @@ async function handleCommand(msg, text, env, isAdmin, me) {
     const admin =
       "\n\n👑 Админ командууд (энэ хувийн чатад):\n" +
       "• Текст, зураг, PDF, Excel, Word, CSV илгээвэл AI уншаад сэдэв тус бүрээр нь тусдаа мэдээлэл болгон хадгална\n" +
+      "• Мерчантын зураг, тайлбарыг өөр чатаас дамжуулбал (forward) карт болгож, хадгалах эсэхийг асууна\n" +
       "• Сайтын холбоос илгээвэл тэр хуудсыг уншиж мэдээлэл болгон хадгална (дахин илгээвэл шинэчилнэ)\n" +
       "• \"!\"-ээр эхэлсэн текстийг AI-гүйгээр яг байгаагаар нь хадгална\n" +
       "• /admin – удирдлагын вэб хуудасны холбоос авах\n" +
@@ -947,6 +952,7 @@ const FEEDBACK_MARKUP = {
 
 // ---------------- 👍 / 👎 үнэлгээ ----------------
 async function handleCallback(cq, env) {
+  if (/^md:/.test(cq.data || "")) return forwardButton(cq, env, forwardDeps);
   if (/^cf:/.test(cq.data || "")) return handleConflictButton(cq, env);
   if (!/^fb:[01]$/.test(cq.data || "")) return tg(env, "answerCallbackQuery", { callback_query_id: cq.id });
   const good = cq.data === "fb:1";
@@ -1797,6 +1803,8 @@ function nowUB() {
 }
 
 // Удирдлагын хуудсанд хэрэгтэй функцүүд
+const forwardDeps = { tg, callGemini, isAdminUser, addEntry };
+
 const adminDeps = {
   callGemini,
   getMe,

@@ -13,7 +13,7 @@ const LIMITS = { name: 80, category: 40, about: 600, address: 1500, phone: 160, 
 const PHOTO_MAX_B64 = 1_300_000;
 const CAPTION = 1024;
 const SITE = "https://ardcredit.com";
-const SITE_CATS = ["Хувцас, гутал", "Электрон бараа", "Гоо сайхан", "Эмнэлэг, эрүүл мэнд", "Гоёл чимэглэл, аксессуар", "Онлайн", "Ресторан, хүнс", "Хүүхэд", "Үйлчилгээ", "Боловсрол", "Гэр ахуй", "Энтертаймент"];
+export const SITE_CATS = ["Хувцас, гутал", "Электрон бараа", "Гоо сайхан", "Эмнэлэг, эрүүл мэнд", "Гоёл чимэглэл, аксессуар", "Онлайн", "Ресторан, хүнс", "Хүүхэд", "Үйлчилгээ", "Боловсрол", "Гэр ахуй", "Энтертаймент"];
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
@@ -185,7 +185,7 @@ function phoneFmt(s) {
   return String(s || "").replace(/(?<!\d)(\d{4})[\s-]?(\d{4})(?!\d)/g, "$1 $2");
 }
 
-export function cardHtml(m, reply = "") {
+export function cardHtml(m, reply = "", reserve = 0) {
   const head = `<b>${esc(m.name)}</b>${m.category ? `\n<i>${esc(m.category)}</i>` : ""}`;
   if (reply) {
     const digits = (s) => s.replace(/\D/g, "");
@@ -199,7 +199,7 @@ export function cardHtml(m, reply = "") {
     m.ardpay && "💳 ArdPay-ээр хуваан төлж болно",
   ].filter(Boolean);
   const plain = (s) => s.replace(/<[^>]+>/g, "").length;
-  let room = CAPTION - 20 - plain(head) - plain(tail.join("\n"));
+  let room = CAPTION - 20 - reserve - plain(head) - plain(tail.join("\n"));
   const about = m.about ? cut(m.about, Math.max(0, Math.min(500, room - Math.min(300, String(m.address || "").length)))) : "";
   room -= about.length;
   let place = "";
@@ -239,18 +239,54 @@ export function cardButtons(m) {
 /** AI-д өгөх баталгаатай мэдээлэл */
 export const merchantBlock = (hits) => `=== АСУУСАН МЕРЧАНТЫН МЭДЭЭЛЭЛ (баталгаатай) ===\n${hits.map(cardPlain).join("\n---\n")}\n=== ТӨГСГӨЛ ===`;
 
+/** Байт → base64. Хурдан горим (toBase64) байхгүй орчинд хэсэгчилж хөрвүүлнэ. */
+export function toB64(u) {
+  if (u.toBase64) return u.toBase64();
+  let bin = "";
+  for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode(...u.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/** Нэр эсвэл өөр нэр нь яг таарах бүртгэлтэй мерчант */
+export function findSame(list, name) {
+  const k = norm(name).replace(/ /g, "");
+  const key = (s) => norm(s).replace(/ /g, "");
+  return k ? list.find((m) => key(m.name) === k) || list.find((m) => String(m.aliases || "").split(/[,;]/).some((a) => key(a) === k)) || null : null;
+}
+
+/** Мерчантуудыг хадгална. Бүртгэлтэй бол шинээр үүсгэхгүй, оруулсан талбараар нь шинэчилнэ. */
+export async function saveMerchants(env, items) {
+  const list = await db.listMerchants(env);
+  const ids = [];
+  let added = 0;
+  for (const it of items) {
+    const old = findSame(list, it.name);
+    if (old) {
+      await db.updateMerchant(env, old.id, { ...Object.fromEntries(Object.entries(it).filter(([k, v]) => v !== "" && k !== "name")), edited: 1 }, false);
+      ids.push(old.id);
+    } else {
+      const id = await db.insertMerchant(env, { ...it, source: "manual" }, false);
+      list.push({ ...it, id });
+      ids.push(id);
+      added++;
+    }
+  }
+  await db.touch(env);
+  return { ids, added, updated: ids.length - added };
+}
+
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
 /** Мерчантын картыг илгээнэ. reply байвал AI-ийн хариу зургийн доор гарна. */
-export async function sendCard(env, tg, msg, m, reply = "") {
-  const rows = cardButtons(m);
+export async function sendCard(env, tg, msg, m, reply = "", { note = "", rows: extra = [] } = {}) {
+  const rows = [...extra, ...cardButtons(m)];
   const base = {
     chat_id: msg.chat.id,
     parse_mode: "HTML",
     ...(msg.message_id ? { reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true } } : {}),
   };
   const kb = rows.length ? { reply_markup: { inline_keyboard: rows } } : {};
-  const caption = cardHtml(m, reply);
+  const caption = (note ? esc(note) + "\n\n" : "") + cardHtml(m, reply, note.length + 2);
   const remember = async (r) => {
     const id = r?.result?.photo?.at(-1)?.file_id;
     if (id && id !== m.file_id && m.id) {
@@ -264,8 +300,8 @@ export async function sendCard(env, tg, msg, m, reply = "") {
       const r = await tg(env, "sendPhoto", { ...base, ...extra, photo: m.file_id, caption });
       if (r?.ok || !/file|photo|media/i.test(r?.description || "")) return r;
     }
-    if (m.has_photo) {
-      const jpg = await db.getMerchantPhoto(env, m.id);
+    if (m.jpg || m.has_photo) {
+      const jpg = m.jpg || (await db.getMerchantPhoto(env, m.id));
       if (jpg) {
         const f = new FormData();
         for (const [k, v] of Object.entries({ ...base, ...extra, caption })) f.append(k, typeof v === "object" ? JSON.stringify(v) : String(v));
@@ -383,10 +419,7 @@ async function readMerchant(request, env, deps) {
   const parts = [];
   if (f && typeof f === "object" && f.size) {
     if (f.size > 3_000_000) throw new UserError("Зураг хэт том байна.");
-    const u = new Uint8Array(await f.arrayBuffer());
-    let bin = "";
-    for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode(...u.subarray(i, i + 0x8000));
-    parts.push({ inline_data: { mime_type: f.type || "image/jpeg", data: btoa(bin) } });
+    parts.push({ inline_data: { mime_type: f.type || "image/jpeg", data: toB64(new Uint8Array(await f.arrayBuffer())) } });
   }
   if (!parts.length && !note) throw new UserError("Зураг эсвэл текст оруулна уу.");
   parts.push({ text: note ? `Текст:\n${note}` : "Зургаас мэдээллийг гарга." });
@@ -513,24 +546,7 @@ export async function merchantsApi(request, env, deps, session, path) {
     const b = await request.json();
     const items = (Array.isArray(b.items) ? b.items : [b]).slice(0, 200).map(cleanMerchant).filter((x) => x.name);
     if (!items.length) throw new UserError("Мерчантын нэрийг бичнэ үү.");
-    // Нэр нь ижил мерчант байвал шинээр үүсгэхгүй, оруулсан талбараар нь шинэчилнэ
-    const known = new Map((await db.listMerchants(env)).map((x) => [norm(x.name), x.id]));
-    const ids = [];
-    let added = 0;
-    for (const it of items) {
-      const id = known.get(norm(it.name));
-      if (id) {
-        await db.updateMerchant(env, id, { ...Object.fromEntries(Object.entries(it).filter(([k, v]) => v !== "" && k !== "name")), edited: 1 }, false);
-        ids.push(id);
-      } else {
-        const nid = await db.insertMerchant(env, { ...it, source: "manual" }, false);
-        known.set(norm(it.name), nid);
-        ids.push(nid);
-        added++;
-      }
-    }
-    await db.touch(env);
-    return { ok: true, ids, added, updated: ids.length - added };
+    return { ok: true, ...(await saveMerchants(env, items)) };
   }
 
   if (path === "/merchants/read" && method === "POST") return { item: await readMerchant(request, env, deps) };
