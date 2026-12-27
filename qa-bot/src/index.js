@@ -13,6 +13,7 @@
  *   ADMIN_IDS        – мэдээлэл нэмэх эрхтэй Telegram ID-ууд, таслалаар тусгаарлана
  *   KNOWLEDGE_REPO   – (заавал биш) анхдагч нь "pokemongolia/ard-bot"
  *   KNOWLEDGE_PATH   – (заавал биш) анхдагч нь "knowledge.md"
+ *   FB_PAGE_TOKEN, FB_APP_SECRET, FB_VERIFY_TOKEN – (заавал биш) Facebook хуудасны чат, facebook.js
  *   GEMINI_MODEL     – (заавал биш) ашиглах загвар. Анхдагч нь доорх жагсаалт.
  */
 
@@ -20,6 +21,7 @@ import * as db from "./db.js";
 import { handleAdmin, makeAdminLink } from "./admin.js";
 import { rememberGroup } from "./posts.js";
 import { welcome } from "./welcome.js";
+import { handleFacebook, command as facebookCommand, configured as facebookReady, prune as pruneFacebook } from "./facebook.js";
 import { isForward, collect, button as forwardButton } from "./merchant-forward.js";
 import { matchGuide, takeGuide, sendGuide, guideLines, guidePlain, GUIDE_RULE } from "./guides.js";
 import { resolve as findMerchants, setMapByReply, sendCard, listText, merchantBlock, cardPlain, kbLines } from "./merchants.js";
@@ -93,6 +95,7 @@ export default {
     if (url.pathname === "/setup") return setup(url, env);
     if (url.pathname === "/status") return status(url, env);
     if (url.pathname === "/ingest" && request.method === "POST") return ingest(request, env);
+    if (url.pathname === "/facebook" || url.pathname.startsWith("/facebook/")) return handleFacebook(request, env, ctx, facebookDeps);
     if (request.method !== "POST") return new Response("Ard QA bot ажиллаж байна ✅");
 
     const secret = await secretOf(env);
@@ -141,11 +144,15 @@ export default {
         await db.pruneQuestions(env).catch((e) => console.error("prune:", e));
         await db.pruneConvo(env).catch((e) => console.error("prune convo:", e));
         await db.inboxFinish(env, [], [], 0).catch((e) => console.error("prune inbox:", e));
+        if (facebookReady(env)) await pruneFacebook(env).catch((e) => console.error("prune facebook:", e));
         await backupToGitHub(env).catch((e) => console.error("backup:", e));
       })(),
     );
   },
 };
+
+// Facebook чат Telegram-тай ижил мэдээллийн сан, хайлт, AI-г ашиглана
+const facebookDeps = { tg, note, adminIds, ensureReady, loadKb, selectContext, askGemini, isPriceQuestion, fetchArdPrice, livePriceBlock, priceReply, sounds };
 
 const ALLOWED_UPDATES = ["message", "callback_query"];
 
@@ -343,6 +350,7 @@ async function handleCommand(msg, text, env, isAdmin, me) {
       "• /admin – удирдлагын вэб хуудасны холбоос авах\n" +
       "• /list – хадгалсан мэдээллийн жагсаалт\n" +
       "• /del 3 – #3 мэдээллийг устгах\n" +
+      "• /facebook – Facebook хуудасны чатын холболт (зөвхөн үндсэн админ)\n" +
       "• /report – хариулж чадаагүй асуултын тайлан (өдөр бүр 21:00-д автоматаар ирнэ)";
     return send(env, msg, base + (isAdmin ? admin : ""));
   }
@@ -383,6 +391,10 @@ async function handleCommand(msg, text, env, isAdmin, me) {
     const removed = Number.isInteger(n) ? await db.deleteEntry(env, n) : null;
     if (!removed) return send(env, msg, "Дугаараа зөв бичнэ үү. Жишээ нь: /del 3 (дугаарыг /list эсвэл /admin-аас харна)");
     return send(env, msg, `🗑 #${n} устгалаа:\n${truncate(removed.text, 300)}`);
+  }
+
+  if (cmd === "/facebook" && msg.chat.type === "private" && adminIds(env).includes(String(msg.from.id))) {
+    return send(env, msg, await facebookCommand(env, arg.toLowerCase(), selfOrigin, facebookDeps));
   }
 
   if (cmd === "/report") {
