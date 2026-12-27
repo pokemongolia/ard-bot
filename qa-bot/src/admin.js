@@ -9,6 +9,7 @@ import { PAGE, LOGIN_PAGE } from "./admin-page.js";
 import { FONTS } from "./fonts.js";
 import { postsApi, UserError } from "./posts.js";
 import { welcomeApi } from "./welcome.js";
+import { guidesApi, matchGuide, takeGuide, guidePlain } from "./guides.js";
 import { merchantsApi, resolve, cardPlain, listText, merchantBlock } from "./merchants.js";
 
 const LINK_TTL = 24 * 3600;
@@ -327,6 +328,8 @@ async function api(request, env, deps, url, session) {
     if (!q) return json({ error: "Асуултаа бичнэ үү." }, 400);
     const kb = await deps.loadKb(env);
     if (!kb.entries.length) return json({ answer: "Мэдээллийн сан хоосон байна.", used: 0, total: 0 });
+    const direct = deps.isPriceQuestion(q) ? null : await matchGuide(env, q, deps.sounds);
+    if (direct) return json({ answer: guidePlain(direct), guide: direct.title, noinfo: false, used: 1, total: kb.entries.length });
     const mr = deps.isPriceQuestion(q) ? { hits: [], direct: false } : await resolve(env, q);
     const card = mr.hits.length === 1 ? { id: mr.hits[0].id, name: mr.hits[0].name } : null;
     if (mr.direct) return json({ answer: card ? cardPlain(mr.hits[0]) : listText(mr.hits), card, noinfo: false, used: mr.hits.length, total: kb.entries.length });
@@ -334,11 +337,17 @@ async function api(request, env, deps, url, session) {
     const ctx = (price ? deps.livePriceBlock(price) + "\n\n" : "") + (mr.hits.length ? merchantBlock(mr.hits) + "\n\n" : "") + deps.selectContext(kb, q);
     const used = (ctx.match(/\n---\n/g) || []).length;
     let answer = await deps.askGemini(env, ctx, q, "Админ (туршилт)");
+    const tagged = await takeGuide(env, answer, deps.sounds);
+    answer = tagged.reply;
     const noinfo = /^\s*\[NOINFO\]/i.test(answer);
     answer = answer.replace(/^\s*\[NOINFO\]\s*/i, "");
-    return json({ answer, card, noinfo, used, total: kb.entries.length });
+    return json({ answer, card, guide: noinfo || card ? undefined : tagged.guide?.title, noinfo, used, total: kb.entries.length });
   }
 
+  if (path === "/guides" || path.startsWith("/guides/")) {
+    const r = await guidesApi(request, env, deps, session, path);
+    return r instanceof Response ? r : json(r);
+  }
   if (path === "/merchants" || path.startsWith("/merchants/")) {
     const r = await merchantsApi(request, env, deps, session, path);
     return r instanceof Response ? r : json(r);

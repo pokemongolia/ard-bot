@@ -5,6 +5,7 @@
  * questions – ирсэн асуултууд (статистик, хариулж чадаагүй асуултын жагсаалт)
  * meta      – тохиргоо, хувилбарын тоолуур гэх мэт
  * welcomes  – группт тавьсан угтах мессеж (өмнөхийг нь устгахад)
+ * guides    – зурагтай заавар (зураг нь guide_photos-д)
  * merchants – ArdPay-ийн хамтрагч дэлгүүрүүд (зураг нь merchant_photos-д)
  * merchant_inbox, merchant_drafts – бот руу дамжуулсан, админ шийдээгүй байгаа мерчантууд
  * posts     – самбараас группт илгээсэн зарууд
@@ -94,6 +95,15 @@ const SCHEMA = [
     mid INTEGER,
     at INTEGER NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS guides (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    ask TEXT NOT NULL DEFAULT '',
+    steps TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS guide_photos (guide INTEGER NOT NULL, n INTEGER NOT NULL, jpg TEXT NOT NULL, file_id TEXT, PRIMARY KEY (guide, n))`,
   `CREATE TABLE IF NOT EXISTS posts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     nonce TEXT NOT NULL UNIQUE,
@@ -167,6 +177,47 @@ async function bumpVersion(env) {
     "INSERT INTO meta (k, v) VALUES ('version', '1') ON CONFLICT(k) DO UPDATE SET v = CAST(CAST(v AS INTEGER) + 1 AS TEXT)",
   ).run();
   cache = { version: null, at: 0, rows: null };
+}
+
+// ---------------- Зурагтай заавар ----------------
+export async function listGuides(env) {
+  await ensureSchema(env);
+  const [g, p] = await env.DB.batch([
+    env.DB.prepare("SELECT id, title, ask, steps, active, updated_at FROM guides ORDER BY id"),
+    env.DB.prepare("SELECT guide, n FROM guide_photos"),
+  ]);
+  const has = new Set(p.results.map((x) => `${x.guide}:${x.n}`));
+  return g.results.map((x) => ({ ...x, steps: JSON.parse(x.steps).map((s, i) => ({ ...s, photo: has.has(`${x.id}:${i}`) })) }));
+}
+/** Telegram-д нэг илгээсэн зургийн байтыг дахин уншихгүй (file_id хангалттай). full=true бол бүгдийг. */
+export async function guidePhotos(env, id, full = false) {
+  return (await env.DB.prepare(`SELECT n, file_id, ${full ? "jpg" : "CASE WHEN file_id IS NULL THEN jpg END AS jpg"} FROM guide_photos WHERE guide = ? ORDER BY n`).bind(id).all()).results;
+}
+export async function setGuideFiles(env, id, list) {
+  await env.DB.batch(list.map((p) => env.DB.prepare("UPDATE guide_photos SET file_id = ? WHERE guide = ? AND n = ?").bind(p.id, id, p.n)));
+}
+/** steps: [{h, s, jpg?, keep?}] – keep: өмнөх хувилбарын хэддүгээр зургийг хэвээр үлдээх */
+export async function saveGuide(env, id, g) {
+  await ensureSchema(env);
+  const steps = JSON.stringify(g.steps.map(({ h, s }) => ({ h, s })));
+  const old = id ? await guidePhotos(env, id, true) : [];
+  if (id) await env.DB.prepare("UPDATE guides SET title = ?, ask = ?, steps = ?, updated_at = ? WHERE id = ?").bind(g.title, g.ask, steps, nowUB(), id).run();
+  else id = (await env.DB.prepare("INSERT INTO guides (title, ask, steps, updated_at) VALUES (?, ?, ?, ?) RETURNING id").bind(g.title, g.ask, steps, nowUB()).first()).id;
+  const rows = g.steps.map((s, n) => {
+    const k = s.jpg ? { jpg: s.jpg, file_id: null } : old.find((o) => o.n === s.keep);
+    return k && env.DB.prepare("INSERT INTO guide_photos (guide, n, jpg, file_id) VALUES (?, ?, ?, ?)").bind(id, n, k.jpg, k.file_id);
+  });
+  await env.DB.batch([env.DB.prepare("DELETE FROM guide_photos WHERE guide = ?").bind(id), ...rows.filter(Boolean)]);
+  await bumpVersion(env);
+  return id;
+}
+export async function setGuideActive(env, id, on) {
+  await env.DB.prepare("UPDATE guides SET active = ? WHERE id = ?").bind(on ? 1 : 0, id).run();
+  await bumpVersion(env);
+}
+export async function deleteGuide(env, id) {
+  await env.DB.batch([env.DB.prepare("DELETE FROM guides WHERE id = ?").bind(id), env.DB.prepare("DELETE FROM guide_photos WHERE guide = ?").bind(id)]);
+  await bumpVersion(env);
 }
 
 // ---------------- Мерчант ----------------

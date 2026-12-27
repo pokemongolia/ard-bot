@@ -378,6 +378,13 @@
   .hist .row1 { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; padding: 14px 20px; border-top: 1px solid var(--line); align-items: center; } .hist .row1:first-child { border-top: 0; }
   .hist b { font-weight: 600; display: block; overflow-wrap: anywhere; } .hist p { font-size: 13px; color: var(--muted); } .hist .acts { display: flex; gap: 14px; flex-wrap: wrap; justify-content: flex-end; }
 
+  /* Зурагтай заавар */
+  .gd { padding: 16px 20px; border-top: 1px solid var(--line); } .gd:first-child { border-top: 0; } .gd h3 { font-size: 15px; font-weight: 600; display: flex; gap: 4px 8px; flex-wrap: wrap; align-items: center; } .gd p { font-size: 13.5px; color: var(--muted); overflow-wrap: anywhere; }
+  .gd .pics { display: flex; gap: 8px; overflow-x: auto; margin: 10px 0 4px; padding-bottom: 4px; } .gd .pics img { height: 150px; width: 120px; object-fit: cover; object-position: top; border-radius: 10px; flex: none; background: var(--muted-bg); border: 1px solid var(--line); cursor: zoom-in; } .gd .pics a { flex: none; } .gd .acts { display: flex; flex-wrap: wrap; gap: 0 16px; } .gd.off h3, .gd.off p, .gd.off .pics { opacity: .55; }
+  .gs { border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-top: 12px; display: grid; gap: 10px; } .gs .top { display: flex; align-items: center; gap: 10px; font-weight: 600; } .gs .top .link { margin-left: auto; } .gs input[type=file] { display: none; }
+  .gs .cv { position: relative; max-width: 300px; } .gs canvas { display: block; width: 100%; border-radius: 10px; border: 1px solid var(--line); touch-action: none; cursor: crosshair; } .gs .done img { width: 180px; border-radius: 10px; border: 1px solid var(--line); display: block; }
+  #gForm label.t { font-size: 13px; color: var(--muted); display: grid; gap: 4px; margin-top: 12px; } #gForm label.t .field { color: var(--text); } #gForm { margin-bottom: 18px; }
+
   /* Мерчант */
   .mer { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 14px; padding: 14px 20px; border-top: 1px solid var(--line); } .mer:first-child { border-top: 0; }
   .mer .th { width: 64px; height: 64px; border-radius: 12px; background: var(--muted-bg); object-fit: contain; display: grid; place-items: center; font-weight: 600; font-size: 20px; color: var(--muted); overflow: hidden; } img.th { background: #fff; border: 1px solid var(--line); }
@@ -442,7 +449,7 @@
     .bubble { max-width: 90%; }
     .kinds { grid-template-columns: repeat(5, 118px); overflow-x: auto; margin: 0 -16px; padding: 4px 16px 6px; scrollbar-width: none; }
     .cols { grid-template-columns: minmax(0, 1fr) 104px; } .pbtn { grid-template-columns: minmax(0, 1fr) auto; margin-bottom: 16px; } .pbtn .field:nth-child(2) { order: 3; } .pbtn .link { order: 4; } #pMode { display: flex; } #pMode button { flex: 1; padding: 7px 4px; font-size: 13px; }
-    #tab-merchants .head { gap: 12px; } #tab-merchants .head .grow { flex: 1 0 100%; } #tab-merchants .head .btn { flex: 1; justify-content: center; }
+    #tab-merchants .head, #tab-guides .head { gap: 12px; } #tab-merchants .head .grow, #tab-guides .head .grow { flex: 1 0 100%; } #tab-merchants .head .btn, #tab-guides .head .btn { flex: 1; justify-content: center; }
     .mer { padding: 14px 16px; gap: 12px; grid-template-columns: 52px minmax(0, 1fr); } .mer .th { width: 52px; height: 52px; } .mform { grid-template-columns: minmax(0, 1fr); } .mer .mform, .mer .bar { margin-left: -64px; } #mMode { display: flex; } #mMode button { flex: 1; padding: 7px 4px; font-size: 13px; }
     .hist .row1 { grid-template-columns: 1fr; gap: 6px; padding: 14px 16px; } .hist .acts { justify-content: flex-start; }
     #toast { bottom: calc(78px + env(safe-area-inset-bottom)); }
@@ -463,6 +470,7 @@
       <button type="button" id="moreBtn" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="lb">Цэс</span></button>
       <div class="more-menu" id="moreMenu">
       <button role="tab" data-tab="merchants"><svg viewBox="0 0 24 24"><path d="M4 10v9.500h16V10M3 9.500 5 4h14l2 5.500a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM9.500 19.500V14h5v5.500"/></svg><span class="lb">Мерчант</span></button>
+      <button role="tab" data-tab="guides"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 15.500l4.500-4.500 4 4 2.500-2.500 5 5"/><circle cx="15" cy="8.500" r="1.200"/></svg><span class="lb">Зурагтай заавар</span></button>
       <div class="grp">Удирдлага</div>
       <button role="tab" data-tab="posts" id="postsTab" hidden><svg viewBox="0 0 24 24"><path d="M4 10v4h3l9 5V5l-9 5H4zM19.5 9a4 4 0 0 1 0 6M8 14.5 9.5 20"/></svg><span class="lb">Зар илгээх</span></button>
       <button role="tab" data-tab="welcome" id="welcomeTab" hidden><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.6-4 3.2-6 6.5-6 1.700 0 3.200.5 4.300 1.500M18.500 13.500v6M15.500 16.500h6"/></svg><span class="lb">Угтах мессеж</span></button>
@@ -566,6 +574,16 @@
       </div>
       <div class="ledger" id="mList"></div>
       <datalist id="mCats"></datalist>
+    </section>
+
+    <section id="tab-guides" hidden>
+      <div class="head">
+        <div class="grow"><h1>Зурагтай заавар</h1><p>«Урьсан хүнээ хаанаас харах вэ?» гэх мэт асуултад бот алхам бүрийн зургийг цомгоор хариулж илгээнэ.</p></div>
+        <button class="btn" id="gFileBtn">Файлаас оруулах</button><button class="btn primary" id="gNewBtn">Шинэ заавар</button><input id="gFile" type="file" accept=".json,application/json" hidden>
+      </div>
+      <p class="hint" id="gStatus" role="status" style="margin:0 0 12px"></p>
+      <div class="sheet" id="gForm" hidden></div>
+      <div class="ledger" id="gList"></div>
     </section>
 
     <section id="tab-add" hidden>
@@ -844,7 +862,7 @@
     if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
     var nb = document.querySelector('nav [data-tab="' + name + '"]'), cr = $("crumb"); cr.innerHTML = "";
     var sv = nb.querySelector("svg").cloneNode(true); sv.setAttribute("class", "i"); cr.appendChild(sv); cr.appendChild(el("span", { text: nb.querySelector(".lb").textContent }));
-    $("moreBtn").setAttribute("aria-selected", String(["merchants", "posts", "welcome", "stats", "test", "admins"].indexOf(name) >= 0));
+    $("moreBtn").setAttribute("aria-selected", String(["merchants", "guides", "posts", "welcome", "stats", "test", "admins"].indexOf(name) >= 0));
     window.scrollTo(0, 0);
     if (loaders[name]) loaders[name]();
   }
@@ -1221,6 +1239,95 @@
       return mAliases().then(function () { mSay(t); }, function () { mSay(t + " Кирилл хувилбарыг нэмж чадсангүй, дараа дахин татахад нэмнэ."); }).then(loaders.merchants);
     }).catch(function (e) { mSay(e.message); }).then(function () { busy(btn, false); });
   });
+
+  // ---------- Зурагтай заавар ----------
+  var gd = { list: [] };
+  loaders.guides = function () { return api("/guides").then(function (d) { gd.list = d.guides; gRender(); }).catch(function (e) { toast(e.message); }); };
+  function gSrc(g, i) { return "/admin/api/guides/" + g.id + "/photo/" + i + "?v=" + encodeURIComponent(g.updated_at); }
+  function gRender() {
+    var b = $("gList"); b.innerHTML = "";
+    if (!gd.list.length) { b.appendChild(el("div", { class: "empty" }, [el("b", { text: "Заавар алга" }), "«Файлаас оруулах» эсвэл «Шинэ заавар» товчоор эхлээрэй."])); return; }
+    gd.list.forEach(function (g) {
+      var row = el("div", { class: "gd" + (g.active ? "" : " off") }, [
+        el("h3", {}, [g.title, g.active ? null : el("span", { class: "pill bad", text: "Идэвхгүй" })].filter(Boolean)),
+        g.ask ? el("p", { text: "Асуулт: " + g.ask.split("\n").join(" / ") }) : null,
+        el("div", { class: "pics" }, g.steps.map(function (s, i) { return s.photo ? el("a", { href: gSrc(g, i), target: "_blank", rel: "noopener" }, [el("img", { src: gSrc(g, i), alt: (i + 1) + ". " + s.h, loading: "lazy" })]) : null; }).filter(Boolean)),
+        el("div", { class: "acts" }, [
+          el("button", { class: "link", text: "Засах", onclick: function () { gOpen(g); } }),
+          el("button", { class: "link", text: "Надад илгээж үзэх", onclick: function (ev) { var t = ev.currentTarget; busy(t, true); api("/guides/" + g.id, { method: "POST" }).then(function () { toast("Таны ботын хувийн чатад илгээлээ."); }, function (e) { toast(e.message); }).then(function () { busy(t, false); }); } }),
+          el("button", { class: "link", text: g.active ? "Идэвхгүй болгох" : "Идэвхжүүлэх", onclick: function () { api("/guides/" + g.id, { method: "PUT", body: { active: !g.active } }).then(loaders.guides, function (e) { toast(e.message); }); } }),
+          el("button", { class: "link danger", text: "Устгах", onclick: function (ev) { var t = ev.currentTarget; confirmPress(t, "Устгах уу?", function () { busy(t, true); api("/guides/" + g.id, { method: "DELETE" }).then(function () { toast("Устгалаа"); loaders.guides(); }, function (e) { busy(t, false); toast(e.message); }); }); } })
+        ])
+      ].filter(Boolean));
+      b.appendChild(row);
+    });
+  }
+  $("gFileBtn").addEventListener("click", function () { $("gFile").click(); });
+  $("gFile").addEventListener("change", function () {
+    var f = $("gFile").files[0]; $("gFile").value = ""; if (!f) return; var btn = $("gFileBtn"), say = function (t) { $("gStatus").textContent = t; }; busy(btn, true, "Оруулж байна");
+    f.text().then(function (t) { var d; try { d = JSON.parse(t); } catch (e) { d = null; } if (!d || !Array.isArray(d.guides) || !d.guides.length) throw new Error("Энэ файл зааврын файл биш байна.");
+      var add = 0, upd = 0;
+      return d.guides.reduce(function (p, g, i) { return p.then(function () { say((i + 1) + "/" + d.guides.length + ": " + g.title); return api("/guides", { method: "POST", body: g }).then(function (r) { r.updated ? upd++ : add++; }); }); }, Promise.resolve()).then(function () { say("Шинээр " + add + ", шинэчилсэн " + upd + " заавар орлоо."); });
+    }).catch(function (e) { say(e.message); toast(e.message); }).then(function () { busy(btn, false); return loaders.guides(); });
+  });
+  /** Дэлгэцийн зураг дээр тэмдэглэх, халхлах. marks: зургийн жинхэнэ пикселээр [{m: "mark"|"hide", x, y, w, h}] */
+  function gPaint(c, st, k, dy) {
+    st.marks.filter(function (r) { return r.m === "hide"; }).forEach(function (r) { c.fillStyle = "#6b7684"; c.fillRect(r.x * k, r.y * k - dy, r.w * k, r.h * k); });
+    st.marks.filter(function (r) { return r.m === "mark"; }).forEach(function (r) { c.strokeStyle = "#fdbf2d"; c.lineWidth = Math.max(3, st.im.naturalWidth * k * .009); c.beginPath(); if (c.roundRect) c.roundRect(r.x * k, r.y * k - dy, r.w * k, r.h * k, 14); else c.rect(r.x * k, r.y * k - dy, r.w * k, r.h * k); c.stroke(); });
+  }
+  /** Дугаар, гарчигтай эцсийн зураг. Утасны урт дэлгэцээс тэмдэглэсэн хэсгийн орчмыг тайрч томруулна. */
+  function gCompose(st, n) {
+    var W = 1080, H = 1350, BW = 1000, BH = 1080, cv = el("canvas", { width: W, height: H }), c = cv.getContext("2d"), w = st.im.naturalWidth, h = st.im.naturalHeight, k = BW / w, dy = 0, ox = 40;
+    c.fillStyle = "#0b3a27"; c.fillRect(0, 0, W, H); c.fillStyle = "#7ff0ab"; c.beginPath(); c.arc(104, 115, 56, 0, 7); c.fill();
+    c.fillStyle = "#0b3a27"; c.textAlign = "center"; c.textBaseline = "middle"; c.font = "900 62px " + CF; c.fillText(String(n), 104, 119); c.textAlign = "left"; c.textBaseline = "alphabetic";
+    var lines = [], cur = ""; c.font = "400 31px " + CF; st.s.split(/\s+/).forEach(function (x) { var t = cur ? cur + " " + x : x; if (c.measureText(t).width > 840 && cur) { lines.push(cur); cur = x; } else cur = t; }); if (cur) lines.push(cur); lines = lines.slice(0, 3);
+    var y = 115 - (48 + lines.length * 40) / 2 + 40; if (st.h) { c.fillStyle = "#fff"; c.font = "700 48px " + CF; c.fillText(st.h, 192, y, 844); y += 46; } c.fillStyle = "#b9e6cb"; c.font = "400 31px " + CF; lines.forEach(function (t) { c.fillText(t, 192, y); y += 40; });
+    var mk = st.marks.filter(function (r) { return r.m === "mark"; });
+    if (h * k > BH) { if (mk.length) { var a = Math.min.apply(null, mk.map(function (r) { return r.y; })), z = Math.max.apply(null, mk.map(function (r) { return r.y + r.h; })); if ((z - a) * k < BH - 60) dy = Math.max(0, Math.min(h * k - BH, (a + z) / 2 * k - BH / 2)); else k = BH / h; } else k = BH / h; }
+    var bh = Math.min(BH, h * k), bx = document.createElement("canvas"); bx.width = BW; bx.height = Math.round(bh); var bc = bx.getContext("2d"); bc.fillStyle = "#0f172a"; bc.fillRect(0, 0, BW, bh); var off = (BW - w * k) / 2; bc.translate(off, 0); bc.drawImage(st.im, 0, -dy, w * k, h * k); gPaint(bc, st, k, dy);
+    c.save(); c.beginPath(); if (c.roundRect) c.roundRect(ox, 230, BW, bh, 36); else c.rect(ox, 230, BW, bh); c.clip(); c.drawImage(bx, ox, 230); c.restore();
+    return cv.toDataURL("image/jpeg", .85).split(",")[1];
+  }
+  function gOpen(g) {
+    var box = $("gForm"), steps = g ? g.steps.map(function (s, i) { return { h: s.h, s: s.s, keep: s.photo ? i : null, src: s.photo ? gSrc(g, i) : "", marks: [] }; }) : [{ h: "", s: "", marks: [], keep: null }];
+    box.innerHTML = ""; box.hidden = false;
+    var title = el("input", { class: "field", type: "text", placeholder: "Жишээ нь: Урьсан хүмүүсээ харах" }), ask = el("textarea", { class: "field", style: "min-height:92px", placeholder: "Мөр бүрд нэг асуулт. Жишээ нь:\nУрьсан хүнээ хаанаас харах вэ" }), wrap = el("div"), save = el("button", { class: "btn primary", text: "Хадгалах" });
+    title.value = g ? g.title : ""; ask.value = g ? g.ask : "";
+    function draw() { wrap.innerHTML = ""; steps.forEach(function (st, i) { wrap.appendChild(step(st, i)); }); }
+    function step(st, i) {
+      var h = el("input", { class: "field", type: "text", placeholder: "Гарчиг. Жишээ нь: Түмэн Ард" }), s = el("input", { class: "field", type: "text", placeholder: "Юу хийх. Жишээ нь: Нүүр хуудсаас «Түмэн Ард» зургийг дарна" }), file = el("input", { type: "file", accept: "image/*" }), pic = el("div");
+      h.value = st.h; s.value = st.s; h.addEventListener("input", function () { st.h = h.value.trim(); }); s.addEventListener("input", function () { st.s = s.value.trim(); });
+      function show() {
+        pic.innerHTML = ""; if (!st.im) { if (st.src) pic.appendChild(el("div", { class: "done" }, [el("img", { src: st.src, alt: "" })])); return; }
+        var mode = "mark", w = Math.min(600, st.im.naturalWidth), k = w / st.im.naturalWidth, cv = el("canvas", { width: w, height: Math.round(st.im.naturalHeight * k) }), c = cv.getContext("2d"), from = null, now = null;
+        var bm = el("button", { type: "button", class: "btn", "aria-pressed": "true", text: "Тодруулах" }), bh = el("button", { type: "button", class: "btn", "aria-pressed": "false", text: "Халхлах" });
+        function set(m) { mode = m; bm.setAttribute("aria-pressed", String(m === "mark")); bh.setAttribute("aria-pressed", String(m === "hide")); bm.className = "btn" + (m === "mark" ? " primary" : ""); bh.className = "btn" + (m === "hide" ? " primary" : ""); }
+        function paint() { c.drawImage(st.im, 0, 0, cv.width, cv.height); gPaint(c, st, k, 0); if (from && now) { var r = rect(); c.strokeStyle = mode === "mark" ? "#fdbf2d" : "#fff"; c.lineWidth = 3; c.strokeRect(r.x * k, r.y * k, r.w * k, r.h * k); } }
+        function at(e) { var b = cv.getBoundingClientRect(); return { x: (e.clientX - b.left) / b.width * st.im.naturalWidth, y: (e.clientY - b.top) / b.height * st.im.naturalHeight }; }
+        function rect() { return { m: mode, x: Math.min(from.x, now.x), y: Math.min(from.y, now.y), w: Math.abs(from.x - now.x), h: Math.abs(from.y - now.y) }; }
+        bm.addEventListener("click", function () { set("mark"); }); bh.addEventListener("click", function () { set("hide"); });
+        cv.addEventListener("pointerdown", function (e) { from = now = at(e); cv.setPointerCapture(e.pointerId); }); cv.addEventListener("pointermove", function (e) { if (from) { now = at(e); paint(); } });
+        cv.addEventListener("pointerup", function (e) { if (!from) return; now = at(e); var r = rect(); from = null; if (r.w * k > 8 && r.h * k > 8) st.marks.push(r); paint(); }); cv.addEventListener("pointercancel", function () { from = null; paint(); });
+        pic.appendChild(el("p", { class: "hint", text: "Зураг дээр хуруугаараа чирж дарах газрыг тодруулна, нэр, данс, утсыг халхална." }));
+        pic.appendChild(el("div", { class: "bar", style: "margin:6px 0 10px" }, [bm, bh, el("button", { type: "button", class: "btn", text: "Буцаах", onclick: function () { st.marks.pop(); paint(); } })])); pic.appendChild(el("div", { class: "cv" }, [cv])); set("mark"); paint();
+      }
+      file.addEventListener("change", function () { var f = file.files[0]; if (!f) return; var im = new Image(); im.onload = function () { st.im = im; st.marks = []; st.keep = null; show(); }; im.onerror = function () { toast("Энэ зургийг нээж чадсангүй."); }; im.src = URL.createObjectURL(f); });
+      show();
+      return el("div", { class: "gs" }, [el("div", { class: "top" }, [(i + 1) + "-р алхам", steps.length > 1 ? el("button", { type: "button", class: "link danger", text: "Хасах", onclick: function () { steps.splice(i, 1); draw(); } }) : null].filter(Boolean)), h, s, el("div", {}, [el("label", { class: "btn" }, [st.im || st.src ? "Зургийг солих" : "Дэлгэцийн зураг сонгох", file])]), pic]);
+    }
+    save.addEventListener("click", function () {
+      var bad = steps.filter(function (s) { return !s.h && !s.s; }).length; if (!title.value.trim()) { toast("Зааврын нэрийг бичнэ үү."); title.focus(); return; } if (bad) { toast("Алхам бүрд юу хийхийг бичнэ үү."); return; }
+      busy(save, true, "Хадгалж байна");
+      document.fonts.ready.then(function () {
+        var body = { title: title.value, ask: ask.value, steps: steps.map(function (s, i) { return { h: s.h, s: s.s, keep: s.im ? null : s.keep, jpg: s.im ? gCompose(s, i + 1) : null }; }) };
+        return api(g ? "/guides/" + g.id : "/guides", { method: g ? "PUT" : "POST", body: body });
+      }).then(function () { toast("Хадгаллаа"); box.hidden = true; box.innerHTML = ""; loaders.guides(); }, function (e) { busy(save, false); toast(e.message); });
+    });
+    [el("h2", { class: "st", text: g ? "Заавар засах" : "Шинэ заавар" }), el("label", { class: "t" }, ["Зааврын нэр", title]), el("label", { class: "t" }, ["Хүмүүс яаж асуух вэ", ask]), wrap,
+      el("div", { class: "bar" }, [el("button", { type: "button", class: "btn", text: "+ Алхам нэмэх", onclick: function () { if (steps.length >= 10) { toast("10 хүртэл алхам оруулна."); return; } steps.push({ h: "", s: "", marks: [], keep: null }); draw(); } }), save, el("button", { type: "button", class: "btn", text: "Болих", onclick: function () { box.hidden = true; box.innerHTML = ""; } })])].forEach(function (x) { box.appendChild(x); });
+    draw(); box.scrollIntoView({ block: "start" });
+  }
+  $("gNewBtn").addEventListener("click", function () { if ($("gForm").hidden) gOpen(null); else { $("gForm").hidden = true; } });
 
   // ---------- Мэдээлэл ----------
   function entryStatus(e) {
@@ -1764,7 +1871,7 @@
     api("/ask", { method: "POST", body: { q: q } }).then(function (d) {
       busy(b, false);
       wait.textContent = d.answer; if (d.noinfo) wait.classList.add("no");
-      out.insertBefore(el("div", { class: "note", text: d.noinfo ? "Санд мэдээлэл олдсонгүй. \"Нэмэх\" хэсгээс нэмж болно." : (d.card ? "Группт «" + d.card.name + "»-ийн зураг, холбоостой карт болж очно" : d.total + " мэдээллээс " + d.used + "-ийг ашиглан хариулсан") }), wait.nextSibling);
+      out.insertBefore(el("div", { class: "note", text: d.noinfo ? "Санд мэдээлэл олдсонгүй. \"Нэмэх\" хэсгээс нэмж болно." : (d.guide ? "Группт «" + d.guide + "» зааврын зургууд хамт очно" : d.card ? "Группт «" + d.card.name + "»-ийн зураг, холбоостой карт болж очно" : d.total + " мэдээллээс " + d.used + "-ийг ашиглан хариулсан") }), wait.nextSibling);
     }).catch(function (e) { busy(b, false); wait.textContent = e.message; wait.classList.add("no"); });
   }
   $("testBtn").addEventListener("click", ask);
