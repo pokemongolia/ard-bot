@@ -23,6 +23,7 @@ import { rememberGroup } from "./posts.js";
 import { welcome } from "./welcome.js";
 import { handleFacebook, command as facebookCommand, configured as facebookReady, prune as pruneFacebook } from "./facebook.js";
 import { isForward, collect, button as forwardButton } from "./merchant-forward.js";
+import { playFun } from "./fun.js";
 import { matchGuide, takeGuide, sendGuide, guideLines, guidePlain, GUIDE_RULE } from "./guides.js";
 import { resolve as findMerchants, setMapByReply, sendCard, listText, merchantBlock, cardPlain, kbLines } from "./merchants.js";
 
@@ -870,6 +871,10 @@ async function answer(msg, question, env, target = null) {
   lastAsk.set(key, now);
   if (lastAsk.size > 5000) lastAsk.clear();
 
+  // Тоглоом, доромжлол ("хуц" гэх мэт): AI-гүйгээр бэлэн хариулт
+  const fun = target ? null : await playFun(env, tg, send, msg, question);
+  if (fun) return note(`хошин: ${fun}`);
+
   await tg(env, "sendChatAction", { chat_id: msg.chat.id, action: "typing" });
   const kbData = await loadKb(env);
   if (!kbData.entries.length) return send(env, target ? { chat: msg.chat, message_id: target.message_id } : msg, "Одоогоор мэдээллийн сан хоосон байна. Админ мэдээлэл нэмсний дараа асуугаарай.");
@@ -911,7 +916,7 @@ async function answer(msg, question, env, target = null) {
     if (/^\s*\[NOINFO\]/i.test(reply)) {
       guide = null;
       noinfo = true;
-      reply = reply.replace(/^\s*\[NOINFO\]\s*/i, "") || "Энэ талаар надад мэдээлэл алга байна. Админаас асуугаарай.";
+      reply = reply.replace(/^\s*\[NOINFO\]\s*/i, "") || "Энэ талаар надад мэдээлэл алга байна. Элч, Альфа цолтой гишүүдээс асуугаарай, тэд сайн мэднэ 🙂";
       await db.logQuestion(env, { q: truncate(question, 300), who, chat: msg.chat.id, status: "unanswered" }).catch((e) => console.warn("log:", e));
     } else {
       answered = true;
@@ -1552,7 +1557,7 @@ function selectContext(kb, question, prior = []) {
 const SYSTEM_PROMPT = `Чи бол Telegram групп дахь туслах бот.
 Дүрэм:
 1. Зөвхөн "МЭДЭЭЛЛИЙН САН" хэсэгт байгаа мэдээлэлд тулгуурлан хариул. Өөрөөсөө зохиож, таамаглаж бүү нэм.
-2. Санд хариулт байхгүй бол хариултаа заавал "[NOINFO]" гэж эхлүүлээд араас нь "Энэ талаар надад мэдээлэл алга байна. Админаас асуугаарай." гэж товч хэл. Мэндчилгээ, талархал зэрэг асуулт биш мессежид [NOINFO] бүү бич, эелдэг товч хариул.
+2. Санд хариулт байхгүй бол хариултаа заавал "[NOINFO]" гэж эхлүүлээд араас нь "Энэ талаар надад мэдээлэл алга байна. Элч, Альфа цолтой гишүүдээс асуугаарай, тэд сайн мэднэ 🙂" гэж товч хэл. Мэндчилгээ, талархал зэрэг асуулт биш мессежид [NOINFO] бүү бич, эелдэг товч хариул.
 3. Монгол хэлээр маш товч хариул: ихэвчлэн 1-2 өгүүлбэр, 300 тэмдэгтээс хэтрүүлэхгүй. Мэндчилгээ, удиртгал, давталт бүү бич, шууд гол хариултаа хэл.
 4. Markdown тэмдэгт (*, _, #, \`) бүү ашигла. Энгийн текст, шаардлагатай бол "•" ашигла. Хариултад тохирох 1-2 эможи (📅 💰 📢 ✅ гэх мэт) ашиглаж болно, хэт олон бүү хэрэглэ.
 5. Ижил сэдвээр хэд хэдэн мэдээлэл зөрвөл хамгийн сүүлийн огноотойг (📅) баримтал. "⏳ ... хүртэл" гэсэн мэдээлэл тэр өдөр хүртэл хүчинтэй.

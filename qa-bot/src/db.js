@@ -777,6 +777,15 @@ export async function recentTurns(env, chat, uid, sinceMs, limit = 4) {
   return (results || []).reverse();
 }
 
+/** Чат дахь бүх хүний sinceMs-ээс хойшхи сүүлийн мөрүүд (шинээс хуучин руу). */
+export async function recentInChat(env, chat, sinceMs, limit = 100) {
+  await ensureSchema(env);
+  const { results } = await env.DB.prepare("SELECT uid, a, ts FROM convo WHERE chat = ? AND ts >= ? ORDER BY ts DESC, id DESC LIMIT ?")
+    .bind(String(chat), sinceMs, limit)
+    .all();
+  return results || [];
+}
+
 export async function addTurn(env, { chat, uid, q, a }) {
   await ensureSchema(env);
   await env.DB.prepare("INSERT INTO convo (chat, uid, q, a, ts) VALUES (?, ?, ?, ?, ?)")
