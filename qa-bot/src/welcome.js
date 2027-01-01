@@ -17,6 +17,7 @@ export const DEFAULTS = {
   examples: ["Ардкойны ханш хэд вэ", "ArdPay-ээр хаанаас гутал авах вэ", "Хадгаламжийн хүү хэд вэ"],
 };
 const MERGE_MS = 60_000; // энэ хугацаанд орсон хүмүүсийн нэрийг нэгтгэнэ
+const SAME_JOIN_MS = 60_000; // нэг хүний нэгдсэн тухай хоёр мэдэгдлийг нэг гэж үзэх хугацаа
 const MAX_PER_MIN = 6; // олон хүн зэрэг ороход группийг мессежээр дүүргэхгүй
 const NAMES_MAX = 5;
 const IMG_MAX = 600_000;
@@ -91,10 +92,22 @@ async function deliver(env, tg, chatId, cfg, people, image = "") {
   return !r?.ok && /parse entities|nested/i.test(r?.description || "") ? attempt(false) : r;
 }
 
+const isIn = (m) => ["member", "administrator", "creator"].includes(m?.status) || (m?.status === "restricted" && Boolean(m.is_member));
+
+/**
+ * Том группт Telegram «нэгдлээ» гэсэн мессеж үүсгэхгүй байж болох тул chat_member мэдэгдлээс ч таньна.
+ * Нэгдсэн бол welcome()-д өгөх хэлбэрт оруулна, бусад өөрчлөлт (гарсан, эрх солигдсон) бол null.
+ */
+export function joinOf(u) {
+  if (!["group", "supergroup"].includes(u?.chat?.type)) return null;
+  const user = u.new_chat_member?.user;
+  return user && !isIn(u.old_chat_member) && isIn(u.new_chat_member) ? { chat: u.chat, new_chat_members: [user] } : null;
+}
+
 export async function welcome(msg, env, tg) {
   if (!db.hasDb(env) || msg.chat.type === "private") return "алгаслаа";
-  const joined = msg.new_chat_members.filter((u) => !u.is_bot).map((u) => ({ id: u.id, name: (u.first_name || u.username || "найз").slice(0, 40) }));
-  if (!joined.length) return "алгаслаа: бот нэгдсэн";
+  const all = msg.new_chat_members.filter((u) => !u.is_bot).map((u) => ({ id: u.id, name: (u.first_name || u.username || "найз").slice(0, 40) }));
+  if (!all.length) return "алгаслаа: бот нэгдсэн";
   const cfg = await loadWelcome(env);
   if (!cfg.on) return "унтраалттай";
 
@@ -102,6 +115,9 @@ export async function welcome(msg, env, tg) {
   const now = Date.now();
   const recent = await db.recentWelcomes(env, chat, now - MERGE_MS);
   if (recent.length >= MAX_PER_MIN) return "алгаслаа: олон хүн зэрэг нэгдэж байна";
+  const joined = [];
+  for (const p of all) if (await db.claimJoin(env, chat, p.id, now, SAME_JOIN_MS)) joined.push(p);
+  if (!joined.length) return "алгаслаа: саяхан угтсан";
   const last = recent.at(-1);
   const seen = new Set(joined.map((p) => p.id));
   const people = [...joined, ...(last ? JSON.parse(last.names) : []).filter((p) => !seen.has(p.id))];
@@ -112,6 +128,23 @@ export async function welcome(msg, env, tg) {
   const old = await db.addWelcome(env, { chat, message_id: r.result.message_id, names: people, ts: now });
   await Promise.all(old.map((o) => tg(env, "deleteMessage", { chat_id: msg.chat.id, message_id: o.message_id }).catch(() => null)));
   return `${people.length} хүнийг угтлаа`;
+}
+
+/** /status-д: угтах мессеж асаалттай эсэх, групп бүрд бот админ эсэх. Хуудас нээлттэй тул группийн нэр гаргахгүй. */
+export async function welcomeStatus(env, tg, botId) {
+  const cfg = await loadWelcome(env);
+  const lines = [cfg.on ? "✅ Угтах мессеж асаалттай" : "❌ Угтах мессеж унтраалттай (самбар → Угтах мессеж)"];
+  const ids = (await db.knownGroups(env)).slice(0, 8);
+  const rows = await Promise.all(
+    ids.map(async (id) => {
+      const [m, n] = await Promise.all([tg(env, "getChatMember", { chat_id: id, user_id: botId }), tg(env, "getChatMemberCount", { chat_id: id })]);
+      if (!m.ok || ["left", "kicked"].includes(m.result.status)) return null;
+      const admin = ["administrator", "creator"].includes(m.result.status);
+      return `${n.ok ? n.result : "?"} гишүүнтэй, ${admin ? "бот админ ✅" : "бот админ биш ⚠️ (том группт шинэ гишүүнийг харахгүй байж болно)"}`;
+    }),
+  );
+  rows.filter(Boolean).forEach((r, i) => lines.push(`   Групп ${i + 1}: ${r}`));
+  return lines;
 }
 
 // ---------------- Самбарын API ----------------

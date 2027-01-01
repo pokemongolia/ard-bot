@@ -20,7 +20,7 @@
 import * as db from "./db.js";
 import { handleAdmin, makeAdminLink } from "./admin.js";
 import { rememberGroup } from "./posts.js";
-import { welcome } from "./welcome.js";
+import { welcome, joinOf, welcomeStatus } from "./welcome.js";
 import { handleFacebook, command as facebookCommand, configured as facebookReady, prune as pruneFacebook } from "./facebook.js";
 import { isForward, collect, button as forwardButton } from "./merchant-forward.js";
 import { playFun } from "./fun.js";
@@ -143,6 +143,7 @@ export default {
         await ensureReady(env);
         await sendDailyReport(env, true).catch((e) => console.error("report:", e));
         await db.pruneQuestions(env).catch((e) => console.error("prune:", e));
+        await db.pruneJoins(env).catch((e) => console.error("prune joins:", e));
         await db.pruneConvo(env).catch((e) => console.error("prune convo:", e));
         await db.inboxFinish(env, [], [], 0).catch((e) => console.error("prune inbox:", e));
         if (facebookReady(env)) await pruneFacebook(env).catch((e) => console.error("prune facebook:", e));
@@ -155,7 +156,7 @@ export default {
 // Facebook чат Telegram-тай ижил мэдээллийн сан, хайлт, AI-г ашиглана
 const facebookDeps = { tg, note, adminIds, ensureReady, loadKb, selectContext, askGemini, isPriceQuestion, fetchArdPrice, livePriceBlock, priceReply, sounds };
 
-const ALLOWED_UPDATES = ["message", "callback_query"];
+const ALLOWED_UPDATES = ["message", "callback_query", "chat_member"]; // chat_member: шинэ гишүүн (бот админ байх ёстой)
 
 /** Webhook-ийн allowed_updates дутуу бол (жишээ нь 👍/👎 товч) автоматаар засна. */
 async function ensureWebhook(env, origin) {
@@ -231,6 +232,14 @@ async function status(url, env) {
     lines.push(`❌ Мэдээллийн сан: ${truncate(String(e?.message || e), 200)}`);
   }
 
+  // Угтах мессеж
+  try {
+    if (wh.ok) lines.push((wh.result.allowed_updates || []).includes("chat_member") ? "✅ Шинэ гишүүний мэдэгдэл авдаг" : "⚠️ Шинэ гишүүний мэдэгдэл хараахан асаагүй (дараагийн мессеж ирэхэд өөрөө асна)");
+    if (me.ok) lines.push(...(await welcomeStatus(env, tg, me.result.id)));
+  } catch (e) {
+    lines.push(`❌ Угтах мессеж: ${truncate(String(e?.message || e), 200)}`);
+  }
+
   // Gemini
   try {
     const out = await callGemini(env, {
@@ -268,11 +277,15 @@ async function status(url, env) {
 async function handleUpdate(update, env) {
   await ensureReady(env);
   if (update.callback_query) return handleCallback(update.callback_query, env);
+  if (update.chat_member) {
+    const joined = joinOf(update.chat_member);
+    return joined ? greet(joined, env) : undefined;
+  }
   const msg = update.message;
   if (!msg || !msg.from) return;
   await rememberGroup(env, msg.chat).catch((e) => console.warn("group:", e));
   // Шинэ гишүүнийг угтах (самбарын "Угтах мессеж" хэсгээс асааж, унтраана)
-  if (msg.new_chat_members?.length) return note("угтах: " + (await welcome(msg, env, tg)));
+  if (msg.new_chat_members?.length) return greet(msg, env);
   // Нэргүй (anonymous) админы мессеж GroupAnonymousBot-оос ирдэг тул sender_chat-тай бол зөвшөөрнө
   if (msg.from.is_bot && !msg.sender_chat) return note("алгаслаа: бот илгээсэн");
   const text = (msg.text ?? msg.caption ?? "").trim();
@@ -327,6 +340,16 @@ async function handleUpdate(update, env) {
     return send(env, msg, "Сайн байна уу! Асуултаа намайг tag хийгээд бичээрэй 🙂");
   }
   return answer(msg, question, env);
+}
+
+/** Угтах мессеж. Илгээж чадаагүй бол шалтгааныг админд 6 цагт нэгээс илүүгүй мэдэгдэнэ. */
+async function greet(msg, env) {
+  const r = await welcome(msg, env, tg);
+  note("угтах: " + r);
+  const admin = adminIds(env)[0];
+  if (!/^алдаа/.test(r) || !admin || Date.now() - Number((await db.getMeta(env, "welcome_alert")) || 0) < 6 * 3600_000) return;
+  await db.setMeta(env, "welcome_alert", Date.now());
+  await tg(env, "sendMessage", { chat_id: admin, text: `⚠️ Угтах мессеж илгээж чадсангүй. Telegram-ийн хариу:\n${truncate(r, 500)}` });
 }
 
 async function handleCommand(msg, text, env, isAdmin, me) {
@@ -889,6 +912,14 @@ async function answer(msg, question, env, target = null) {
   const history = await loadHistory(env, msg, uid, target);
   // ArdCoin-ий ханш асуусан бол IDAX-аас шууд ханшийг татаж хариултад ашиглана
   const price = isPriceQuestion(question, history) ? await fetchArdPrice() : null;
+  if (price && isBareRate(question)) {
+    // Дан «ханш»: AI-гүйгээр шууд хариулна. Яриад «ардкойн» гэж тэмдэглэснээр «тэр өссөн үү» гэх үргэлжлэлийг ойлгоно.
+    const a = priceReply(price);
+    await db.logQuestion(env, { q: truncate(question, 300), who, chat: msg.chat.id, status: "answered", a }).catch((e) => console.warn("log:", e));
+    await db.addTurn(env, { chat: msg.chat.id, uid, q: `ардкойн ${question}`, a }).catch((e) => console.warn("convo:", e));
+    note("ханш: шууд");
+    return send(env, replyTo, a);
+  }
   // Зурагтай заавартай бараг ижил асуулт: AI-гүйгээр шууд илгээнэ
   const direct = price ? null : await matchGuide(env, question, sounds).catch((e) => (console.error("guide:", e), null));
   if (direct) {
@@ -1026,11 +1057,25 @@ const IDAX_TICKER = "https://openapi.idax.exchange/sapi/v1/ticker?symbol=";
 const IDAX_PAGE = "https://www.idax.exchange/mn_MN/proTrade/ARDX_MNT?type=spot";
 const COIN_RE = /ард(?:ын)?\s*ко[йи]н|ard\s*coin|ardx|ардх/iu;
 const PRICE_RE = /ханш|үнэ|хэд|төгрөг|k?hansh|\bune\b|\bhed\b|price|rate|курс|өс(?:сөн|өв|лөө|ч)|уна(?:сан|в|лаа|ж)/iu;
+// Дан «ханш» («одоо ханш хэд вэ» гэх мэт): өөр зүйл нэрлээгүй бол ArdCoin-ий ханшийг асуусан гэж үзнэ.
+// Бүх үг доорх хоёрт багтах ёстой. «Долларын ханш», «нэгж эрхийн ханш» зэрэг энд орохгүй.
+const RATE_WORD = /^(?:ханш(?:аа|ийг|ны|ын)?|k?hansh(?:aa|iig|iin|nii)?|курс|rate)$/u;
+const RATE_FILLER = new Set(
+  ("одоо одоогийн одоохондоо өнөөдөр өнөөдрийн яг хэд хэдэн хэдтэй хэдээр ямар вэ бэ уу үү юу юм байна байгаа бна бн болсон болж болов " +
+    "төгрөг хэл хэлээч хэлээд харуул харуулаач өг өгөөч мэдэх сайн та " +
+    "odoo odoogiin unuudur unuudriin onoodor onoodriin yag hed heden hedtei khed yamar we ve be uu yu yum baina baigaa bna bn bolson bolj tugrug hel heleech haruul ug ugooch medeh").split(" "),
+);
+function isBareRate(question) {
+  const words = String(question).toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+  return words.some((w) => RATE_WORD.test(w)) && words.every((w) => RATE_WORD.test(w) || RATE_FILLER.has(w));
+}
+
 const PRICE_CACHE_MS = 30_000;
 let priceCache = { at: 0, data: null };
 
 /** ArdCoin-ий ханшийн тухай асуулт мөн эсэх ("тэр одоо хэд болсон бэ?" гэх мэт үргэлжлэлийг ч таньна). */
 function isPriceQuestion(question, history = []) {
+  if (isBareRate(question)) return true;
   if (!PRICE_RE.test(question)) return false;
   if (COIN_RE.test(question)) return true;
   const last = history.at(-1);

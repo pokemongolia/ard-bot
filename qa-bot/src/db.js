@@ -5,6 +5,7 @@
  * questions – ирсэн асуултууд (статистик, хариулж чадаагүй асуултын жагсаалт)
  * meta      – тохиргоо, хувилбарын тоолуур гэх мэт
  * welcomes  – группт тавьсан угтах мессеж (өмнөхийг нь устгахад)
+ * joins     – саяхан угтсан гишүүд (нэг хүнийг хоёр удаа угтахгүйн тулд)
  * guides    – зурагтай заавар (зураг нь guide_photos-д)
  * merchants – ArdPay-ийн хамтрагч дэлгүүрүүд (зураг нь merchant_photos-д)
  * merchant_inbox, merchant_drafts – бот руу дамжуулсан, админ шийдээгүй байгаа мерчантууд
@@ -50,6 +51,12 @@ const SCHEMA = [
     names TEXT NOT NULL DEFAULT '[]',
     ts INTEGER NOT NULL,
     gone INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE TABLE IF NOT EXISTS joins (
+    chat TEXT NOT NULL,
+    uid TEXT NOT NULL,
+    ts INTEGER NOT NULL,
+    PRIMARY KEY (chat, uid)
   )`,
   `CREATE TABLE IF NOT EXISTS merchants (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -395,6 +402,20 @@ export async function addWelcome(env, w) {
   const { results } = await env.DB.prepare("UPDATE welcomes SET gone = 1 WHERE chat = ? AND id < ? AND gone = 0 RETURNING message_id").bind(w.chat, id).all();
   await env.DB.prepare("DELETE FROM welcomes WHERE gone = 1 AND ts < ?").bind(w.ts - 86_400_000).run();
   return results;
+}
+
+/** Нэг хүн нэгдсэнийг Telegram хоёр янзаар мэдэгдэж болно. Эхнийх нь true, windowMs дотор давтагдвал false. */
+export async function claimJoin(env, chat, uid, ts, windowMs) {
+  await ensureSchema(env);
+  const r = await env.DB.prepare(
+    "INSERT INTO joins (chat, uid, ts) VALUES (?, ?, ?) ON CONFLICT(chat, uid) DO UPDATE SET ts = excluded.ts WHERE joins.ts < ? RETURNING uid",
+  ).bind(String(chat), String(uid), ts, ts - windowMs).first();
+  return Boolean(r);
+}
+
+export async function pruneJoins(env) {
+  await ensureSchema(env);
+  await env.DB.prepare("DELETE FROM joins WHERE ts < ?").bind(Date.now() - 86_400_000).run();
 }
 
 // ---------------- Зар (posts) ----------------
